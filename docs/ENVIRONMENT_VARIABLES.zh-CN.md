@@ -300,10 +300,11 @@ echo $PACOR_GITHUB_RAW_MIRROR_TEMPLATE
 echo $PACOR_GITHUB_MIRROR_BASE_URL
 
 # 运行 pacor 命令查看日志
-pacor build --verbose
+pacor build -l info
 ```
 
-在详细模式下，Pacor 会显示实际使用的下载链接，您可以确认镜像配置是否生效。
+日志级别为 `info` 时，Pacor 会显示实际使用的下载链接（`Downloading url=…`），据此确认镜像是否生效。
+默认级别是 `warn`，因此这一行默认不可见；`--command-output verbose` 是另一回事，它控制 pacor 所调用工具的输出。
 
 ## 注意事项
 

@@ -344,7 +344,7 @@ cargo check --workspace --target aarch64-apple-darwin
 
 ## Continuous integration
 
-Eight workflows under `.github/workflows` cover the checks, the release, cache
+Seven workflows under `.github/workflows` cover the checks, the release, cache
 housekeeping and branch cleanup; **[docs/CI.md](docs/CI.md)** describes each of them, the
 release procedure and the caching scheme.
 
