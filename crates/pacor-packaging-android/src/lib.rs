@@ -259,7 +259,15 @@ impl AndroidBuilder<'_> {
             );
 
             match signer.as_ref() {
-                Some(signer) => signer.sign(&target, command_output)?,
+                Some(signer) => {
+                    if let Err(error) = signer.sign(&target, command_output) {
+                        // The checksum that marks an artifact as complete was never
+                        // written, and `dist/*.apk` is exactly what a CI job uploads: a
+                        // failed signing must not leave the unsigned copy behind.
+                        let _ = std::fs::remove_file(&target);
+                        return Err(error);
+                    }
+                }
                 None => self.report_apk_signer(&target),
             }
 
@@ -299,8 +307,12 @@ impl AndroidBuilder<'_> {
         );
 
         if self.android_config.should_sign_apk() {
-            jarsigner::BundleSigner::resolve(&self.android_config, &self.project_root)?
-                .sign(&target, command_output)?;
+            let signer =
+                jarsigner::BundleSigner::resolve(&self.android_config, &self.project_root)?;
+            if let Err(error) = signer.sign(&target, command_output) {
+                let _ = std::fs::remove_file(&target);
+                return Err(error);
+            }
         } else {
             self.report_bundle_signer(&target);
         }
