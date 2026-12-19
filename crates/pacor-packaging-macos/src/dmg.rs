@@ -34,7 +34,7 @@ pub struct DmgOptions<'a> {
 /// unconditionally made both settings dead configuration, so it is only passed when no layout
 /// was asked for.
 fn dmg_arguments(options: &DmgOptions<'_>, dmg_path: &Path, staging_dir: &Path) -> Vec<OsString> {
-    let volume_name = format!("{} Installer", options.app_name);
+    let volume_name = volume_name(options.app_name);
     let mut args = command_args!(
         capacity = 14,
         options.create_dmg_script,
@@ -55,6 +55,37 @@ fn dmg_arguments(options: &DmgOptions<'_>, dmg_path: &Path, staging_dir: &Path) 
     command_args_extend!(args, dmg_path, staging_dir);
 
     args
+}
+
+/// Volume name of the image the script mounts and lays out.
+///
+/// The name has to be free of whitespace. `create-dmg` re-derives the mount point
+/// from `hdiutil info` with `awk '{print $3}'`, which stops at the first space, and
+/// every path it builds afterwards — the `Applications` drop link, the background
+/// directory, the AppleScript's `tell disk` — then names a directory that does not
+/// exist. The application name is part of the volume name, so its spaces are folded
+/// as well.
+fn volume_name(app_name: &str) -> String {
+    let mut sanitized = String::with_capacity(app_name.len());
+    let mut pending_separator = false;
+
+    for character in app_name.trim().chars() {
+        if character.is_whitespace() {
+            pending_separator = !sanitized.is_empty();
+            continue;
+        }
+        if pending_separator {
+            sanitized.push('-');
+            pending_separator = false;
+        }
+        sanitized.push(character);
+    }
+
+    if sanitized.is_empty() {
+        sanitized.push_str("pacor");
+    }
+
+    format!("{sanitized}-Installer")
 }
 
 /// Create the `.dmg` installer for `app_bundle_path`.
@@ -128,7 +159,7 @@ mod tests {
             [
                 "/cache/pacor/macos/create-dmg.sh",
                 "--volname",
-                "Demo Installer",
+                "Demo-Installer",
                 "--sandbox-safe",
                 "--app-drop-link",
                 "480",
@@ -139,6 +170,39 @@ mod tests {
         );
     }
 
+    /// The script derives the mount point from `hdiutil info` with
+    /// `awk '{print $3}'`, so a space in the volume name truncates every path it
+    /// builds afterwards. The name is applied to the arguments, not only to the
+    /// helper, so a spaced application name cannot reintroduce the defect.
+    #[test]
+    fn the_volume_name_never_contains_whitespace() {
+        for app_name in [
+            "Demo",
+            "My App",
+            "My  App",
+            "My\tApp",
+            "   ",
+            "App Installer",
+        ] {
+            let mut options = options(None, None);
+            options.app_name = app_name;
+            let args = args_of(&options);
+            let volume = args
+                .iter()
+                .position(|argument| argument == "--volname")
+                .map(|index| args[index + 1].clone())
+                .expect("every DMG has a volume name");
+
+            assert!(
+                !volume.is_empty(),
+                "{app_name:?} produced an empty volume name"
+            );
+            assert!(
+                !volume.chars().any(char::is_whitespace),
+                "{app_name:?} produced a volume name with whitespace: {volume:?}"
+            );
+        }
+    }
     #[test]
     fn a_configured_background_drops_the_sandbox_safe_flag() {
         let args = args_of(&options(Some("/project/assets/background.png"), None));

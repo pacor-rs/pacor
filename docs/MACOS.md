@@ -98,7 +98,10 @@ Finder automation permission, which is why neither option is set by default.
 5. **Code signing** of the bundle, when `codesign_identity` is set (see below).
 6. **DMG creation** with the bundled `create-dmg`: the `.app` is copied into a temporary
    staging directory first, so the Flutter build output is never modified. The image is named
-   `<name> Installer` and gets the usual Applications drop link.
+   `<name>-Installer` and gets the usual Applications drop link. The name carries no space,
+   because `create-dmg` re-derives the mount point from `hdiutil info` with
+   `awk '{print $3}'`: that stops at the first space, which leaves the drop link pointing at a
+   directory that does not exist.
 7. **DMG signing**, when an identity is configured: the image is the outer seal of the chain.
 8. **Notarization and stapling**, when `notarize_credentials` is set.
 9. **Updater archive** and the checksums of both artifacts.

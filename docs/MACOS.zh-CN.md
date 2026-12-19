@@ -88,7 +88,9 @@ category = "public.app-category.entertainment"
 4. **bundle 元数据**，即上表的三个配置项，写入同一个 `Info.plist`。
 5. **签名 `.app`**（配置了 `codesign_identity` 时，见下）。
 6. **生成 DMG**，用内置的 `create-dmg`：先把 `.app` 复制到临时暂存目录，因此 Flutter 的
-   构建产物不会被改动。镜像卷名为 `<name> Installer`，并带常规的 Applications 拖放入口。
+   构建产物不会被改动。镜像卷名为 `<name>-Installer`，并带常规的 Applications 拖放入口。
+   卷名不含空格：`create-dmg` 用 `awk '{print $3}'` 从 `hdiutil info` 反推挂载点，遇到空格即截断，
+   拖放入口会指向一个不存在的目录。
 7. **签名 DMG**（配置了身份时）：镜像是整条签名链的最外层。
 8. **公证与装订票据**（配置了 `notarize_credentials` 时）。
 9. **更新归档**以及两个产物的校验值。
