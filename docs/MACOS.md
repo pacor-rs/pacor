@@ -69,7 +69,7 @@ category = "public.app-category.entertainment"
 | `dmg_window_size` | Installer window size. Unset by default |
 | `codesign_identity` | A `codesign` identity; enables signing of the `.app` and of the `.dmg` |
 | `codesign_entitlements` | Entitlements file for the app signature. Unset uses the file Flutter generated for the build mode |
-| `notarize_credentials` | A `notarytool` keychain profile; enables notarization |
+| `notarize_credentials` | A `notarytool` keychain profile; enables notarization. Requires `codesign_identity`: Apple rejects an unsigned image, so the pair is validated before the build starts |
 
 The three bundle metadata keys are written into the `Info.plist` Xcode produced, in place:
 the entries pacor does not set — booleans, integers, nested dictionaries,

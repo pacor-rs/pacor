@@ -278,6 +278,20 @@ impl<'a> BundleBuilder for MacOSAppBuilder<'a> {
     }
 
     fn validate(&self) -> Result<()> {
+        // Notarization seals a signature; it cannot make an unsigned image acceptable.
+        // Without this check the submission runs after a complete Flutter build, a DMG
+        // build and an upload, and fails minutes later with Apple's verdict - which names
+        // no configuration key. The mistake is cheap to catch here.
+        if self.macos_config.notarize_credentials.is_some()
+            && self.macos_config.codesign_identity.is_none()
+        {
+            return Err(anyhow!(
+                "`platforms.macos.notarize_credentials` is set but `codesign_identity` is not: \
+                 notarization attests a signature, so an unsigned image is always rejected. \
+                 Configure the Developer ID identity, or drop the notarization profile"
+            ));
+        }
+
         let required_tools = required_tools_for(self.macos_config);
         let pubspec_path = self.project_root.join("pubspec.yaml");
         let macos_dir = self.project_root.join("macos");
@@ -433,6 +447,24 @@ mod tests {
         );
     }
 
+    /// A notarization profile without a signing identity cannot succeed: Apple rejects the
+    /// unsigned upload, and the rejection names Apple's log rather than the missing key.
+    #[test]
+    fn notarizing_without_a_signing_identity_is_rejected_before_the_build() {
+        let mut fixture = Fixture::new();
+        fixture.macos_config = MacOSBuildConfig {
+            codesign_identity: None,
+            notarize_credentials: Some("AC_PASSWORD".to_string()),
+            ..Default::default()
+        };
+
+        // No tool is installed for this test: the check has to run before the toolchain is
+        // inspected, otherwise it would only fire on a machine that already has `flutter`.
+        let error = fixture.builder().validate().unwrap_err().to_string();
+
+        assert!(error.contains("notarize_credentials"), "{error}");
+        assert!(error.contains("codesign_identity"), "{error}");
+    }
     #[test]
     fn validation_asks_only_for_the_tools_the_configured_build_uses() {
         let unsigned = MacOSBuildConfig {

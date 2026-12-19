@@ -64,7 +64,7 @@ category = "public.app-category.entertainment"
 | `dmg_window_size` | 安装窗口尺寸；默认不设 |
 | `codesign_identity` | `codesign` 身份；设置后 `.app` 与 `.dmg` 都会被签名 |
 | `codesign_entitlements` | `.app` 签名用的 entitlements 文件；不设则用 Flutter 按构建模式生成的那个 |
-| `notarize_credentials` | `notarytool` 的钥匙串配置名；设置后启用公证 |
+| `notarize_credentials` | `notarytool` 的钥匙串配置名；设置后启用公证。必须同时设置 `codesign_identity`：Apple 会拒绝未签名的镜像，因此这一对配置在构建开始前就会被校验 |
 
 三个 bundle 元数据项是**就地**写入 Xcode 产出的 `Info.plist`：pacor 不设置的那些条目——
 布尔值、整数、嵌套字典、`CFBundleExecutable`、下面的本地化——一律原样保留；没有配置的项
