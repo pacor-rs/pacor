@@ -100,7 +100,10 @@ under the user configuration directory (default icon set, build templates,
 `--dry-run` lists it first.
 
 Global flags: `--config <path>` (defaults to `pacor.toml` in the project root; the
-file is required and `pacor init` writes it),
+file is required and `pacor init` writes it), and the project it describes is the
+directory that file lives in, so every relative path inside it — `output_dir`,
+`deb.files`, keystore and signing paths — is resolved there rather than against the
+shell's working directory.
 `--command-output <none|normal|verbose>` (external command output),
 `-l/--log-level <error|warn|info|debug>`.
 

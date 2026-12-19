@@ -92,7 +92,8 @@ pacor build
 重新下载，`--dry-run` 可先列出将要删除的内容。
 
 全局参数：`--config <path>`（默认项目根目录下的 `pacor.toml`；该文件必须存在，
-可用 `pacor init` 生成）、
+可用 `pacor init` 生成；它描述的项目就是该文件所在的目录，因此 `output_dir`、
+`deb.files`、keystore 与签名路径等相对路径都相对该目录解析，而不是相对当前工作目录）、
 `--command-output <none|normal|verbose>`（外部命令输出）、
 `-l/--log-level <error|warn|info|debug>`。
 

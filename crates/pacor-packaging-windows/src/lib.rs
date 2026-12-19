@@ -38,11 +38,7 @@ use anyhow::Result;
 
 use pacor_core::{
     config::{FlutterBuildMode, InstallerFormat, PacorConfig, WindowsConfig},
-    core::{
-        arch::Arch,
-        builder::BundleBuilder,
-        project::{FlutterProject, find_flutter_project_root},
-    },
+    core::{arch::Arch, builder::BundleBuilder, project::FlutterProject},
     error::{ConfigurationError, PlatformError, ValidationError},
     platforms::{BuildArtifact, Platform},
     utils::{
@@ -97,7 +93,7 @@ impl<'a> BundleBuilder for WindowsBuilder<'a> {
         let arch = Arch::current()?;
         let build_mode = config.build.flutter_build_mode;
 
-        let project_root = find_flutter_project_root()?;
+        let project_root = config.project_root()?;
         let flutter_project = FlutterProject::load_from_pubspec(&project_root)?;
         let flutter_build_output_dir = flutter_project.get_flutter_build_path_for_mode(
             &project_root,

@@ -19,3 +19,6 @@ pacor-packaging-macos.workspace = true
 pacor-packaging-windows.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+toml.workspace = true

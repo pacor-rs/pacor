@@ -37,11 +37,7 @@ mod updater;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
-use pacor_core::core::{
-    arch::Arch,
-    builder::BundleBuilder,
-    project::{FlutterProject, find_flutter_project_root},
-};
+use pacor_core::core::{arch::Arch, builder::BundleBuilder, project::FlutterProject};
 use pacor_core::{
     config::{AppConfig, FlutterBuildMode, MacOSBuildConfig, PacorConfig},
     platforms::{BuildArtifact, Platform},
@@ -118,7 +114,7 @@ impl<'a> BundleBuilder for MacOSAppBuilder<'a> {
             return Err(anyhow!("macOS platform is not enabled in configuration"));
         }
 
-        let project_root = find_flutter_project_root()?;
+        let project_root = config.project_root()?;
         let flutter_project = FlutterProject::load_from_pubspec(&project_root)?;
         let arch = Arch::current()?;
         let build_mode = config.build.flutter_build_mode;
