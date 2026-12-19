@@ -55,7 +55,7 @@ impl std::fmt::Display for AndroidPackageFormat {
 
 /// Android platform configuration
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AndroidConfig {
     #[serde(default = "super::default_enabled")]
     pub enabled: bool,

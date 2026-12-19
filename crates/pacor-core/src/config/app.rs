@@ -10,6 +10,7 @@ use crate::{error::ConfigurationError, i18n::Locale};
 
 /// Localized application metadata
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct AppMetadata {
     /// Application display name
     ///
@@ -72,6 +73,7 @@ impl AppMetadata {
 
 /// Application configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AppConfig {
     /// Default locale
     ///

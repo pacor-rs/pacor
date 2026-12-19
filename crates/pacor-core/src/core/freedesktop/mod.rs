@@ -85,6 +85,7 @@ impl Display for CategoryProblem {
 /// public API; everything the user can set lives in `[platforms.linux.desktop]`
 /// in `pacor.toml`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct FreeDesktop {
     #[serde(skip)]
     name: String,

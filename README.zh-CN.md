@@ -104,7 +104,8 @@ Linux、Windows 通用；只有 `--target` 选中的段会被使用。各平台�
 
 `pacor.toml` 位于 Flutter 项目根目录，`pacor build`、`pacor clean`、`pacor check`
 与 `pacor config` 都会读取它。文件缺失时，配置加载会报错并给出期望的路径，
-同时提示可用 `pacor init` 生成。执行 `pacor init` 可生成完整注释模板，或查看参考模板
+同时提示可用 `pacor init` 生成；pacor 不认识的键同样是错误——写错一个键会直接加载失败，
+而不是静默退回默认值。执行 `pacor init` 可生成完整注释模板，或查看参考模板
 [`crates/pacor-core/src/config/template.toml`](crates/pacor-core/src/config/template.toml)。
 精简示例：
 

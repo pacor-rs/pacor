@@ -113,7 +113,9 @@ runtime with a clear "tool X not found" error rather than being silently absent.
 
 `pacor.toml` lives in the Flutter project root and is read by `pacor build`,
 `pacor clean`, `pacor check` and `pacor config`. When it is missing, loading the
-configuration fails with the expected path and a pointer to `pacor init`. Run
+configuration fails with the expected path and a pointer to `pacor init`, and a key
+pacor does not know is an error too: a typo fails the load instead of quietly falling
+back to a default. Run
 `pacor init` to generate a fully commented template, or read the reference
 template at
 [`crates/pacor-core/src/config/template.toml`](crates/pacor-core/src/config/template.toml).

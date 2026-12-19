@@ -41,6 +41,7 @@ pub(crate) fn default_enabled() -> bool {
 
 /// Platform-specific configuration sections.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlatformsConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub macos: Option<MacOSBuildConfig>,
@@ -66,6 +67,7 @@ fn project_root() -> Result<PathBuf> {
 
 /// Root configuration.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct PacorConfig {
     pub app: AppConfig,
     #[serde(default)]
@@ -502,6 +504,34 @@ mod tests {
         assert!(config.platforms.android.is_some());
     }
 
+    /// A key serde does not know is a configuration error, not a silent default.
+    ///
+    /// Nothing used to reject them: `installer = "msi"` (instead of `installer_format`)
+    /// produced an NSIS installer, `output_dirr = "out"` wrote to `dist`, and the
+    /// `upgrade_code` the template used to document was dropped, so the MSI fell back to a
+    /// derived `UpgradeCode`. A build succeeded in every one of those cases.
+    #[test]
+    fn an_unknown_key_in_any_section_is_an_error() {
+        for document in [
+            "[app]\ntypo = 1",
+            "[app.i18n.en-US]\ntypo = 1",
+            "[build]\ntypo = 1",
+            "[platforms]\ntypo = 1",
+            "[platforms.linux]\ntypo = 1",
+            "[platforms.linux.deb]\ntypo = 1",
+            "[platforms.linux.desktop]\ntypo = 1",
+            "[platforms.windows]\ntypo = 1",
+            "[platforms.macos]\ntypo = 1",
+            "[platforms.android]\ntypo = 1",
+        ] {
+            let error = toml::from_str::<PacorConfig>(document)
+                .expect_err(&format!("{document} must be rejected"))
+                .to_string();
+
+            assert!(error.contains("unknown field"), "{document}: {error}");
+            assert!(error.contains("typo"), "{document}: {error}");
+        }
+    }
     #[test]
     fn an_absolute_output_directory_is_rejected() {
         let config = config_with_output_dir("/tmp/pacor-artifacts");

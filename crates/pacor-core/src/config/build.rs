@@ -66,7 +66,7 @@ impl std::fmt::Display for FlutterBuildMode {
 
 /// Build options
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct BuildOptions {
     pub flutter_build_mode: FlutterBuildMode,
     pub output_dir: String,

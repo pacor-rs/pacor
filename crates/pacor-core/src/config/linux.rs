@@ -45,7 +45,7 @@ impl std::fmt::Display for LinuxPackageFormat {
 
 /// Debian-specific package metadata.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct DebianConfig {
     pub depends: Option<Vec<String>>,
     pub recommends: Option<Vec<String>>,
@@ -118,7 +118,7 @@ impl DebianConfig {
 
 /// Linux platform configuration.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct LinuxConfig {
     #[serde(default = "default_enabled")]
     pub enabled: bool,
