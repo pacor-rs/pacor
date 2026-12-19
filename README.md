@@ -104,7 +104,9 @@ file is required and `pacor init` writes it), and the project it describes is th
 directory that file lives in, so every relative path inside it — `output_dir`,
 `deb.files`, keystore and signing paths — is resolved there rather than against the
 shell's working directory.
-`--command-output <none|normal|verbose>` (external command output),
+`--command-output <none|normal|verbose>` (external command output; `none` keeps the
+streams quiet but a failure still reports the last lines the tool wrote to standard
+error),
 `-l/--log-level <error|warn|info|debug>`.
 
 All platform sections are parsed on every host, so the same `pacor.toml` works

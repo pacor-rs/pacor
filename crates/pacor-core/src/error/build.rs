@@ -6,7 +6,7 @@ pub enum BuildError {
     #[error("No application executable found in {}", directory.display())]
     ExecutableNotFound { directory: PathBuf },
 
-    #[error("[{platform}] Flutter build failed with exit code: {output}")]
+    #[error("the Flutter build failed for {platform}: {output}")]
     FlutterBuild { output: String, platform: String },
 
     #[error("Failed to generate build artifact {artifact}: {reason}")]

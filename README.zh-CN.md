@@ -94,7 +94,8 @@ pacor build
 全局参数：`--config <path>`（默认项目根目录下的 `pacor.toml`；该文件必须存在，
 可用 `pacor init` 生成；它描述的项目就是该文件所在的目录，因此 `output_dir`、
 `deb.files`、keystore 与签名路径等相对路径都相对该目录解析，而不是相对当前工作目录）、
-`--command-output <none|normal|verbose>`（外部命令输出）、
+`--command-output <none|normal|verbose>`（外部命令输出；`none` 时仍然安静，但命令失败时
+会附带它写到标准错误的最后若干行）、
 `-l/--log-level <error|warn|info|debug>`。
 
 所有平台配置段在任意宿主上都会解析，因此同一份 `pacor.toml` 可在 macOS、
