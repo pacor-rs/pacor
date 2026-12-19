@@ -30,7 +30,7 @@ use pacor_core::{
 };
 
 use super::{
-    certificate::{Signer, first_line, is_debug_certificate},
+    certificate::{Signer, failure_reason, is_debug_certificate},
     jdk,
 };
 
@@ -320,8 +320,8 @@ pub(super) fn inspect_bundle(config: &AndroidConfig, bundle: &Path) -> Signer {
     }
 
     Signer::Unverified(
-        first_line(&stderr)
-            .or_else(|| first_line(&stdout))
+        failure_reason(&stderr)
+            .or_else(|| failure_reason(&stdout))
             .unwrap_or_else(|| "jarsigner -verify failed".to_string()),
     )
 }
