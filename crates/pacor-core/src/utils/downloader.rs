@@ -209,8 +209,48 @@ const TLS_PROVIDER: TlsProvider = TlsProvider::Rustls;
 #[cfg(not(target_os = "linux"))]
 const TLS_PROVIDER: TlsProvider = TlsProvider::NativeTls;
 
+/// Socket deadlines applied to every request.
+///
+/// A struct rather than constants so a test can shorten them: the stall it exercises
+/// would otherwise have to wait for the production ceiling.
+#[derive(Debug, Clone, Copy)]
+struct DownloadTimeouts {
+    /// Opening the connection, TLS handshake included.
+    connect: Duration,
+    /// From the request to the response headers.
+    response: Duration,
+    /// The whole response body.
+    body: Duration,
+}
+
+impl Default for DownloadTimeouts {
+    fn default() -> Self {
+        Self {
+            connect: Duration::from_secs(30),
+            response: Duration::from_secs(30),
+            // Generous on purpose: this is the ceiling for one attempt, and a transfer
+            // that needs longer is resumed by the retry loop with a `Range` request
+            // rather than lost.
+            body: Duration::from_secs(10 * 60),
+        }
+    }
+}
+
 fn create_base_agent_builder() -> ConfigBuilder<AgentScope> {
+    agent_builder(DownloadTimeouts::default())
+}
+
+/// The HTTP client every request is built from.
+///
+/// The timeouts are not optional: ureq defaults all of them to `None`, so a mirror that
+/// accepts the connection and then stops sending used to block the read forever - the
+/// retry loop below could never fire because no attempt ever failed. ureq applies each
+/// deadline to the socket, which is what makes a stalled peer surface as an error.
+fn agent_builder(timeouts: DownloadTimeouts) -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
+        .timeout_connect(Some(timeouts.connect))
+        .timeout_recv_response(Some(timeouts.response))
+        .timeout_recv_body(Some(timeouts.body))
         .tls_config(
             TlsConfig::builder()
                 .provider(TLS_PROVIDER)
@@ -997,6 +1037,9 @@ mod tests {
         AlwaysTruncate { bytes: usize },
         /// Every response carries this status code.
         Status(u16),
+
+        /// Accept the connection, read the request, then answer nothing.
+        Stall,
     }
 
     impl TestServer {
@@ -1021,6 +1064,13 @@ mod tests {
                             Ok(1) => head.push(byte[0]),
                             _ => break,
                         }
+                    }
+
+                    if matches!(behavior, Behavior::Stall) {
+                        // Longer than any timeout the test configures: the client has to
+                        // give up on its own, not because the connection went away.
+                        thread::sleep(Duration::from_secs(5));
+                        continue;
                     }
 
                     respond(
@@ -1238,6 +1288,42 @@ mod tests {
         assert_eq!(server.requests(), 1);
     }
 
+    /// A mirror that accepts the connection and then says nothing used to hang the build
+    /// forever: every ureq timeout defaults to `None`, so the blocking read never returned
+    /// and the retry loop could never fire. The deadlines are what turn a stall into a
+    /// failed attempt.
+    #[test]
+    fn a_server_that_never_answers_times_out() {
+        let server = TestServer::start(Vec::new(), Behavior::Stall, 1);
+        let agent = agent_builder(DownloadTimeouts {
+            connect: Duration::from_millis(200),
+            response: Duration::from_millis(200),
+            body: Duration::from_millis(200),
+        })
+        .build()
+        .into();
+
+        // The download runs on its own thread so that a regression (a client that waits
+        // forever) fails this test instead of hanging the suite.
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let url = server.url();
+        thread::spawn(move || {
+            let outcome = download_with_resume(&agent, &url, test_policy(1)).map(|_| ());
+            let _ = sender.send(outcome);
+        });
+
+        let outcome = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a stalled server must not keep the download blocked");
+        let error = outcome
+            .expect_err("a server that answers nothing cannot produce a file")
+            .to_string();
+
+        assert!(
+            error.to_lowercase().contains("time"),
+            "the failure has to be a timeout: {error}"
+        );
+    }
     #[test]
     fn content_range_headers_are_parsed() {
         assert_eq!(
