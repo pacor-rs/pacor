@@ -106,12 +106,6 @@ pub struct PacorConfig {
 }
 
 impl PacorConfig {
-    /// Load the configuration from `pacor.toml` in the Flutter project root.
-    ///
-    /// The file is required; `pacor init` writes it.
-    pub fn load() -> Result<Self> {
-        Self::load_from(None)
-    }
 
     /// Load the configuration from an explicit path, or from the project root.
     ///

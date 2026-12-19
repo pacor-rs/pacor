@@ -1,9 +1,8 @@
 //! Dispatch from a parsed command to its handler.
 
 use anyhow::Result;
-use tracing::Level;
 
-use super::args::{CacheAction, Cli, Commands, LogLevel};
+use super::args::{CacheAction, Cli, Commands};
 use super::handlers::{self, BuildRequest};
 use crate::log::init_tracing;
 
@@ -57,13 +56,5 @@ pub fn execute_cli_command(cli: Cli) -> Result<()> {
 }
 
 fn init_logging(cli: &Cli) {
-    let level: Level = match cli.log_level {
-        LogLevel::Error => Level::ERROR,
-        LogLevel::Warn => Level::WARN,
-        LogLevel::Info => Level::INFO,
-        LogLevel::Debug => Level::DEBUG,
-        #[cfg(debug_assertions)]
-        LogLevel::Trace => Level::TRACE,
-    };
-    init_tracing(level);
+    init_tracing((&cli.log_level).into());
 }

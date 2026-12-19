@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::error::Result;
 
 use crate::core::arch::Arch;
-use crate::error::{BuildError, ConfigurationError, Error, PlatformError, ValidationError};
+use crate::error::{BuildError, Error, PlatformError, ValidationError};
 use crate::platforms::BuildArtifact;
 use crate::utils::command::{CommandOutputMode, execute_flutter_build_command, find_command_path};
 use crate::utils::crypto::generate_sha1_checksum_file;
@@ -278,31 +278,6 @@ pub fn flutter_build(
     })
 }
 
-/// Require that an optional configuration value is present.
-pub fn require_config<T>(field: &str, value: &Option<T>) -> Result<()> {
-    if value.is_none() {
-        return Err(Error::Configuration(ConfigurationError::MissingRequired {
-            field: field.to_string(),
-        }));
-    }
-    Ok(())
-}
-
-/// Require that a configured file path exists.
-pub fn require_existing_path(field: &str, path: &Option<PathBuf>) -> Result<()> {
-    match path {
-        None => Err(Error::Configuration(ConfigurationError::MissingRequired {
-            field: field.to_string(),
-        })),
-        Some(path) if !path.exists() => {
-            Err(Error::Configuration(ConfigurationError::ValidationFailed {
-                field: field.to_string(),
-                reason: format!("{} does not exist", path.display()),
-            }))
-        }
-        Some(_) => Ok(()),
-    }
-}
 
 #[cfg(test)]
 mod tests {
