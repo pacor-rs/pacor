@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 /// macOS platform configuration
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct MacOSBuildConfig {
     /// Whether to build for macOS
     #[serde(default = "super::default_enabled")]

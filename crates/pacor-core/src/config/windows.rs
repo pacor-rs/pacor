@@ -53,7 +53,7 @@ impl Display for InstallerFormat {
 /// All fields are always deserializable, regardless of the host, so a single
 /// `pacor.toml` can describe a Windows target when building from any OS.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct WindowsConfig {
     /// Whether Windows builds are enabled.
     #[serde(default = "super::default_enabled")]

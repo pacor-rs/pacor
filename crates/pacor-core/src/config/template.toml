@@ -110,9 +110,11 @@ build_portable = true
 # RFC 3161 timestamp server. Without one, signatures stop being valid when the
 # certificate expires; set it to "" to sign without a timestamp.
 # timestamp_url = "http://timestamp.digicert.com"
-# MSI only. `upgrade_code` decides which earlier products a package replaces and
-# is derived from the application name and publisher when left out, so it stays
-# the same across releases; pin it if the app is renamed or republished.
+# MSI only. `msi_upgrade_code` decides which earlier products a package replaces
+# and is derived from the application name and publisher when left out, so it stays
+# the same across releases; pin it if the app is renamed or republished. A key
+# pacor does not know is a load error, so a typo here fails instead of silently
+# falling back to the derived id.
 # msi_upgrade_code = "{11223344-5566-7788-99AA-BBCCDDEEFF00}"
 # MSI only. Windows Installer stores every string in one code page per package;
 # the default is the locale's (936 for zh-CN, for example). Override it when a
