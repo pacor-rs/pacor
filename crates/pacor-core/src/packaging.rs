@@ -278,7 +278,6 @@ pub fn flutter_build(
     })
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

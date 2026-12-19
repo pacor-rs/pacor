@@ -106,7 +106,6 @@ pub struct PacorConfig {
 }
 
 impl PacorConfig {
-
     /// Load the configuration from an explicit path, or from the project root.
     ///
     /// Both locations must contain a file. An explicit path was always required

@@ -31,7 +31,6 @@ pub fn packager_for<'a>(target: Platform, config: &'a PacorConfig) -> Result<Box
     }
 }
 
-
 /// Apply `--format` overrides onto `config` for `target`.
 ///
 /// `--format` cannot be validated by the argument parser, because the set of
