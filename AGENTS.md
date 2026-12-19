@@ -267,7 +267,9 @@ after that merges. A rule the repository's own automation ignores is not a rule.
   key. Strip it with `tr -d '\r'` before parsing and preserve the original line endings when
   writing; `publish.yml` does exactly that.
 - **Symbol files.** Android's `--split-debug-info` writes into the project's `tmp/`, which
-  `pacor clean` removes and `--skip-cleanup` keeps. `tmp/` is ignored by git; do not commit it.
+  the build's own cleanup step removes (not `pacor clean`, which leaves it alone) and
+  `--skip-cleanup` keeps. `tmp/` is ignored by git; do not commit it. Because that cleanup
+  deletes the directory wholesale, `build.output_dir` may not point inside it.
 - **Direct connections to GitHub** are reset on some networks (raw, API and release assets
   alike). The proxy and mirror recipes live in `docs/ENVIRONMENT_VARIABLES.md`; check there
   before working around it in code.
