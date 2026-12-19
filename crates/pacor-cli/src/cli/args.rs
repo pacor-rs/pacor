@@ -72,7 +72,8 @@ pub struct Cli {
     #[arg(short, long, global = true, value_enum, default_value = "warn")]
     pub log_level: LogLevel,
 
-    /// Path to the configuration file (defaults to the required `pacor.toml` in the project root).
+    /// Path to the configuration file (defaults to the required `pacor.toml` in the project
+    /// root; relative paths inside it are resolved against its own directory).
     #[arg(
         short,
         long = "config",

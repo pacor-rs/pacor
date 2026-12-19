@@ -205,10 +205,12 @@ pub fn check(target: Option<Platform>, config_path: Option<&std::path::Path>) ->
     formatter.section("Environment Validation");
 
     validate_project_environment().context("project environment is not valid")?;
-    let project_root = find_flutter_project_root()?;
-    formatter.success(&format!("Project root: {}", project_root.display()));
 
+    // The configuration decides which project this is: an explicit `--config` names a
+    // file that may belong to another checkout, and the root has to follow it.
     let config = PacorConfig::load_from(config_path)?;
+    let project_root = config.project_root()?;
+    formatter.success(&format!("Project root: {}", project_root.display()));
     formatter.success("Configuration loaded and validated");
 
     let target = resolve_target(target)?;

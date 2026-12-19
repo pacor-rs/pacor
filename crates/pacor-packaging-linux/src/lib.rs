@@ -22,11 +22,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, anyhow};
 use pacor_core::{
     config::{FlutterBuildMode, LinuxConfig, PacorConfig},
-    core::{
-        arch::Arch,
-        builder::BundleBuilder,
-        project::{FlutterProject, find_flutter_project_root},
-    },
+    core::{arch::Arch, builder::BundleBuilder, project::FlutterProject},
     platforms::{BuildArtifact, Platform},
     utils::{command::CommandOutputMode, fs::clean_dir},
 };
@@ -63,7 +59,7 @@ impl<'a> BundleBuilder for LinuxBuilder<'a> {
             return Err(anyhow!("Linux platform is not enabled in configuration"));
         }
 
-        let project_root = find_flutter_project_root()?;
+        let project_root = config.project_root()?;
         let flutter_project = FlutterProject::load_from_pubspec(&project_root)?;
         let arch = Arch::current()?;
         let build_mode = config.build.flutter_build_mode;

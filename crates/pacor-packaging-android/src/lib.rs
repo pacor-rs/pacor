@@ -45,10 +45,7 @@ use anyhow::{Context, Result};
 
 use pacor_core::{
     config::{AndroidConfig, PacorConfig},
-    core::{
-        builder::BundleBuilder,
-        project::{FlutterProject, find_flutter_project_root},
-    },
+    core::{builder::BundleBuilder, project::FlutterProject},
     error::ConfigurationError,
     platforms::BuildArtifact,
     utils::{command::CommandOutputMode, fs::clean_dir},
@@ -80,7 +77,7 @@ impl<'a> BundleBuilder for AndroidBuilder<'a> {
             .into());
         }
 
-        let project_root = find_flutter_project_root()?;
+        let project_root = config.project_root()?;
         let flutter_project = FlutterProject::load_from_pubspec(&project_root)?;
 
         // Deliberately no `Arch::current()` here: APKs land in a single

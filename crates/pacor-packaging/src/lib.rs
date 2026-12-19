@@ -124,24 +124,27 @@ fn require_single_format(formats: &[String], supported: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pacor_core::config::{AppConfig, AppMetadata};
-    use pacor_core::i18n::Locale;
-    use std::collections::{HashMap, HashSet};
 
+    /// The configuration the format-override tests run against.
+    ///
+    /// Parsed from TOML rather than written as a struct literal: `PacorConfig` also
+    /// records the directory it was loaded from, which is deliberately not a field
+    /// callers can set.
     fn config() -> PacorConfig {
-        PacorConfig {
-            app: AppConfig {
-                default_locale: Locale::EnUs,
-                i18n: HashMap::from([(
-                    Locale::EnUs,
-                    AppMetadata::new(Some("Demo"), Some("Demo"), None, "Publisher", None),
-                )]),
-                authors: Some(HashSet::new()),
-                url: "https://example.com".to_string(),
-            },
-            build: Default::default(),
-            platforms: Default::default(),
-        }
+        toml::from_str(
+            r#"
+            [app]
+            default_locale = "en-US"
+            url = "https://example.com"
+            authors = []
+
+            [app.i18n.en-US]
+            name = "Demo"
+            display_name = "Demo"
+            publisher = "Publisher"
+            "#,
+        )
+        .expect("the test configuration must parse")
     }
 
     fn formats(values: &[&str]) -> Vec<String> {

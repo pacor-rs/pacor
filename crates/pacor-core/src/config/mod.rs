@@ -65,6 +65,27 @@ fn project_root() -> Result<PathBuf> {
     })
 }
 
+/// Directory a configuration file describes: the one it lives in.
+///
+/// `--config` may name a file anywhere, and every relative path in it
+/// (`build.output_dir`, `platforms.linux.deb.files`, `keystore_file`, …) belongs to
+/// that project. Resolving them against the process working directory instead made
+/// `pacor clean --config ../other/pacor.toml` run against the project the shell
+/// happened to be in.
+fn configuration_root(config_path: &Path) -> Result<PathBuf> {
+    let directory = match config_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+
+    std::path::absolute(directory).map_err(|error| {
+        Error::Configuration(ConfigurationError::ValidationFailed {
+            field: "config_path".to_string(),
+            reason: format!("failed to resolve {}: {error}", directory.display()),
+        })
+    })
+}
+
 /// Root configuration.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -74,6 +95,14 @@ pub struct PacorConfig {
     pub build: BuildOptions,
     #[serde(default)]
     pub platforms: PlatformsConfig,
+    /// Directory every relative path in this configuration is resolved against.
+    ///
+    /// Not part of the file: it is the directory the file was read from (or the
+    /// discovered Flutter project root when none was named). Keeping it here is what
+    /// lets an explicit `--config` describe a project other than the one the shell is
+    /// in.
+    #[serde(skip)]
+    root: PathBuf,
 }
 
 impl PacorConfig {
@@ -93,7 +122,10 @@ impl PacorConfig {
     /// packaged the wrong application identity.
     pub fn load_from(explicit_path: Option<&Path>) -> Result<Self> {
         match explicit_path {
-            Some(path) => Self::finish(Self::from_file(path)?),
+            Some(path) => {
+                let config = Self::from_file(path)?;
+                Self::finish(config, configuration_root(path)?)
+            }
             None => {
                 let root = project_root()?;
                 Self::load_from_project_root(&root)
@@ -116,11 +148,12 @@ impl PacorConfig {
             other => other,
         })?;
 
-        Self::finish(config)
+        Self::finish(config, root.to_path_buf())
     }
 
-    /// Apply the environment overrides and validate a parsed configuration.
-    fn finish(config: Self) -> Result<Self> {
+    /// Apply the environment overrides, record the project root and validate.
+    fn finish(mut config: Self, root: PathBuf) -> Result<Self> {
+        config.root = root;
         let config = config.apply_environment()?;
         config.validate()?;
         Ok(config)
@@ -255,8 +288,16 @@ impl PacorConfig {
     }
 
     /// Directory that contains the Flutter project (`pubspec.yaml`).
+    ///
+    /// The directory the configuration was read from: for `--config` that is the
+    /// file's own directory, otherwise the project root discovered from the working
+    /// directory. Every backend resolves its paths against this one.
     pub fn project_root(&self) -> Result<PathBuf> {
-        project_root()
+        if self.root.as_os_str().is_empty() {
+            project_root()
+        } else {
+            Ok(self.root.clone())
+        }
     }
 
     /// Why `output_dir` cannot be the artifact directory, if it cannot be.
@@ -688,6 +729,38 @@ mod tests {
         assert_eq!(config.build.output_dir, "artifacts");
     }
 
+    /// `--config` may name a file outside the working directory's project, and every
+    /// relative path in it belongs to that file's directory. It used to apply the file to
+    /// whichever project the shell was in, so `pacor clean --config ../other/pacor.toml`
+    /// removed the *current* project's build directory.
+    #[test]
+    fn the_configuration_file_directory_is_the_project_root() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().join("other-project");
+        std::fs::create_dir_all(&project).unwrap();
+        let path = project.join(CONFIG_FILE_NAME);
+        std::fs::write(
+            &path,
+            r#"
+            [app]
+            default_locale = "en-US"
+            url = "https://example.com"
+            [app.i18n.en-US]
+            publisher = "p"
+            "#,
+        )
+        .unwrap();
+
+        let config = PacorConfig::load_from(Some(&path)).unwrap();
+        let expected_root = std::path::absolute(&project).unwrap();
+
+        assert_eq!(config.project_root().unwrap(), expected_root);
+        assert_eq!(
+            config.output_dir().unwrap(),
+            expected_root.join("dist"),
+            "`build.output_dir` is relative to the directory the configuration was read from"
+        );
+    }
     #[test]
     fn a_directory_named_like_a_configuration_file_is_an_error() {
         let temp = tempfile::TempDir::new().unwrap();

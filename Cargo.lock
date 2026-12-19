@@ -646,6 +646,7 @@ dependencies = [
  "pacor-packaging-linux",
  "pacor-packaging-macos",
  "pacor-packaging-windows",
+ "toml",
  "tracing",
 ]
 
