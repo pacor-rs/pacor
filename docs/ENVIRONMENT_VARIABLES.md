@@ -346,7 +346,7 @@ Remove-Item Env:PACOR_GITHUB_MIRROR_BASE_URL
 
 ### Q: What if the mirror URL rewrite fails?
 
-**A**: if the mirror URL is malformed or the service is unavailable, Pacor falls back to the original GitHub URL. Check the log output to confirm which download URL was actually used.
+**A**: Pacor does not fall back. A mirror is *exclusive*: once one of the variables is set, every matching URL is rewritten and the download is attempted against the mirror only, so a malformed or unreachable mirror fails the build instead of quietly using GitHub. Unset the variables (see above) to go back to the original URLs, and check the `Downloading url=…` log line at `-l info` to confirm which URL was used.
 
 ### Q: How do I test whether a mirror works?
 
