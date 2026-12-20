@@ -607,7 +607,6 @@ dependencies = [
  "colored",
  "pacor-core",
  "pacor-packaging",
- "serde",
  "tempfile",
  "toml",
  "tracing",
@@ -647,7 +646,6 @@ dependencies = [
  "pacor-packaging-macos",
  "pacor-packaging-windows",
  "toml",
- "tracing",
 ]
 
 [[package]]

@@ -31,11 +31,6 @@ pub fn packager_for<'a>(target: Platform, config: &'a PacorConfig) -> Result<Box
     }
 }
 
-/// All backends that are available in this build, for `pacor check`.
-pub fn available_targets() -> &'static [Platform] {
-    &Platform::ALL
-}
-
 /// Apply `--format` overrides onto `config` for `target`.
 ///
 /// `--format` cannot be validated by the argument parser, because the set of
