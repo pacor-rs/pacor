@@ -44,12 +44,26 @@ pub(super) fn is_debug_certificate(subject: &str) -> bool {
     subject.contains(DEBUG_CERTIFICATE_MARKER)
 }
 
-/// First non-empty line, trimmed — used to summarise tool output.
-pub(super) fn first_line(text: &str) -> Option<String> {
-    text.lines()
+/// The line that explains why a verification failed.
+///
+/// Both tools run on a JVM, which prints its own warnings before the verdict - on
+/// JDK 21+, `apksigner verify` starts with `WARNING: A restricted method in
+/// java.lang.System has been called`. Taking the first line verbatim reported that
+/// warning as the reason the artifact does not verify, which sends the reader to the
+/// JDK instead of to the APK. Warnings are skipped, and the first line is kept as a
+/// fallback for output that carries nothing else.
+pub(super) fn failure_reason(text: &str) -> Option<String> {
+    let lines: Vec<&str> = text
+        .lines()
         .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map(ToString::to_string)
+        .filter(|line| !line.is_empty())
+        .collect();
+
+    lines
+        .iter()
+        .find(|line| !line.to_ascii_uppercase().starts_with("WARNING:"))
+        .or_else(|| lines.first())
+        .map(|line| (*line).to_string())
 }
 
 #[cfg(test)]
@@ -76,12 +90,35 @@ mod tests {
         );
     }
 
+    /// Measured on JDK 21: `apksigner verify` writes four JVM warnings before its own
+    /// verdict, so the first line said nothing about the APK.
     #[test]
-    fn the_first_line_summarises_tool_output() {
+    fn a_jvm_warning_is_not_reported_as_the_failure() {
+        let output = "WARNING: A restricted method in java.lang.System has been called\n\
+                      WARNING: java.lang.System::load has been called by com.android.apksig\n\
+                      ERROR: Failed to load certificates from the APK, not signed\n";
+
         assert_eq!(
-            first_line("\n  jar is unsigned. \nmore\n"),
+            failure_reason(output),
+            Some("ERROR: Failed to load certificates from the APK, not signed".to_string())
+        );
+    }
+
+    #[test]
+    fn the_first_meaningful_line_summarises_tool_output() {
+        assert_eq!(
+            failure_reason("\n  jar is unsigned. \nmore\n"),
             Some("jar is unsigned.".to_string())
         );
-        assert_eq!(first_line("   \n\n"), None);
+        assert_eq!(failure_reason("   \n\n"), None);
+    }
+
+    /// Output that is nothing but a warning still has to say something.
+    #[test]
+    fn warnings_are_kept_when_there_is_nothing_else() {
+        assert_eq!(
+            failure_reason("WARNING: only this\n"),
+            Some("WARNING: only this".to_string())
+        );
     }
 }

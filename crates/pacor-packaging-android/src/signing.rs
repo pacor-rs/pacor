@@ -24,7 +24,7 @@ use pacor_core::{
 };
 
 use super::{
-    certificate::{Signer, first_line},
+    certificate::{Signer, failure_reason},
     jdk,
 };
 
@@ -226,8 +226,8 @@ pub(super) fn inspect_apk(config: &AndroidConfig, project_root: &Path, apk: &Pat
     // `apksigner` reports a missing JDK on stdout, not stderr, so both streams
     // have to be considered before falling back to a generic message.
     Signer::Unverified(
-        first_line(&stderr)
-            .or_else(|| first_line(&stdout))
+        failure_reason(&stderr)
+            .or_else(|| failure_reason(&stdout))
             .unwrap_or_else(|| "apksigner verify failed".to_string()),
     )
 }
