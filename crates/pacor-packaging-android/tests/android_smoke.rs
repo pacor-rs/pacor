@@ -330,6 +330,30 @@ fn write_stub_apksigner(bin: &Path, log: &Path, verify_output: &Path) {
     make_executable(&bin.join("apksigner"));
 }
 
+/// An `apksigner` that refuses to sign.
+///
+/// The other stubs all exit 0, so a build that ignored the signer's status would
+/// still pass the suite while shipping an unsigned artifact - which is the contract
+/// the signing flow rests on.
+fn write_failing_apksigner(bin: &Path) {
+    fs::write(
+        bin.join("apksigner.bat"),
+        "@echo off\r\n\
+         echo ERROR: Failed to load keystore: incorrect password 1>&2\r\n\
+         exit /b 1\r\n",
+    )
+    .unwrap();
+
+    fs::write(
+        bin.join("apksigner"),
+        "#!/bin/sh\n\
+         echo 'ERROR: Failed to load keystore: incorrect password' >&2\n\
+         exit 1\n",
+    )
+    .unwrap();
+
+    make_executable(&bin.join("apksigner"));
+}
 #[cfg(unix)]
 fn make_executable(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
@@ -426,6 +450,52 @@ fn the_android_backend_packages_apks_without_adb_or_an_android_sdk() {
     });
 }
 
+/// A signer that fails has to fail the build.
+///
+/// Every other stub exits 0, so a `build` that ignored the signer's status would
+/// still pass the suite and publish an unsigned APK. The captured stderr is part of
+/// the assertion: it is the only explanation the user gets at the default verbosity.
+#[test]
+fn a_signer_that_fails_fails_the_build() {
+    serialised(|| {
+        temp_env::with_vars(ISOLATED_ENVIRONMENT, || {
+            let fixture = Fixture::new(
+                "target_abi = [\"arm64-v8a\"]\nkeystore_file = \"android/upload.jks\"\nkey_alias = \"upload\"\nkey_password = \"key-from-file\"\nsigning_tool_path = \"APKSIGNER_PATH\"",
+            );
+            fs::write(
+                fixture.root().join("android/upload.jks"),
+                b"not a real keystore",
+            )
+            .unwrap();
+            fixture.stage_apk("app-arm64-v8a-release.apk", 256);
+            point_at_stub(&fixture, "signing_tool_path");
+            write_failing_apksigner(&fixture.root().join("bin"));
+
+            unsafe { env::set_var("PACOR_ANDROID_KEYSTORE_PASSWORD", "store-from-env") };
+
+            let config = fixture.config();
+            let builder =
+                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            builder.validate().expect("validation must pass");
+
+            let Err(error) = builder.build(true, CommandOutputMode::None) else {
+                panic!("a failed signing step cannot produce a release artifact");
+            };
+            let error = format!("{error:#}");
+
+            assert!(error.contains("failed to sign"), "{error}");
+            assert!(
+                error.contains("incorrect password"),
+                "the signer's own message has to reach the user: {error}"
+            );
+            assert!(
+                fixture.dist_files().is_empty(),
+                "an unsigned artifact must not be left in dist: {:?}",
+                fixture.dist_files()
+            );
+        });
+    });
+}
 #[test]
 fn a_configured_keystore_signs_the_apk_with_apksigner() {
     serialised(|| {
