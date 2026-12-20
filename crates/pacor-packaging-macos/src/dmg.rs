@@ -2,7 +2,7 @@
 
 use std::{ffi::OsString, fs, path::Path, path::PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use pacor_core::utils::command::{
     CommandOutputMode, execute_command,
@@ -120,7 +120,14 @@ pub fn create_dmg_installer(
         Some(options.project_root),
         None::<&[(&str, &str)]>,
         command_output_mode,
-    )?;
+    )
+    .with_context(|| {
+        format!(
+            "failed to build {} with the bundled `create-dmg` ({})",
+            dmg_path.display(),
+            options.create_dmg_script.display()
+        )
+    })?;
 
     info!(dmg_path = %dmg_path.display(), "DMG installer created");
     Ok(dmg_path)

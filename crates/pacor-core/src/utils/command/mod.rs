@@ -117,7 +117,7 @@ where
 {
     let program = program.as_ref();
     let command = build_command(program, args, working_dir, env, command_output_mode);
-    execute_and_check_status(command, program)
+    execute_and_check_status(command, program, *command_output_mode)
 }
 
 /// Build a Command with all specified configurations.
@@ -163,12 +163,41 @@ fn configure_output(command: &mut Command, mode: &CommandOutputMode) {
 }
 
 /// Execute command and check its exit status.
-fn execute_and_check_status(mut command: Command, program: &OsStr) -> Result<(), CommandError> {
-    check_status(command.status(), program)
+///
+/// In the silent mode the streams were sent to `Stdio::null()`, so a failure reported an
+/// exit code and nothing else - and silence is the default. Standard error is captured
+/// there instead and attached to the error; standard output stays discarded, because the
+/// diagnostics a tool prints on failure are on standard error.
+fn execute_and_check_status(
+    mut command: Command,
+    program: &OsStr,
+    command_output_mode: CommandOutputMode,
+) -> Result<(), CommandError> {
+    if command_output_mode != CommandOutputMode::None {
+        return check_status(command.status(), program, None);
+    }
+
+    command.stderr(Stdio::piped());
+    let output = command.output().map_err(|error| {
+        error!("Failed to execute '{}': {}", program.display(), error);
+        CommandError::Execute {
+            command: program.to_os_string(),
+            error,
+        }
+    })?;
+
+    check_status(Ok(output.status), program, Some(&output.stderr))
 }
 
+/// Lines of standard error kept in the error of a failed command.
+const FAILURE_OUTPUT_LINES: usize = 20;
+
 /// Turn a wait result into an error unless the command exited successfully.
-fn check_status(status: std::io::Result<ExitStatus>, program: &OsStr) -> Result<(), CommandError> {
+fn check_status(
+    status: std::io::Result<ExitStatus>,
+    program: &OsStr,
+    stderr: Option<&[u8]>,
+) -> Result<(), CommandError> {
     let status = status.map_err(|error| {
         error!("Failed to execute '{}': {}", program.display(), error);
         CommandError::Execute {
@@ -186,10 +215,35 @@ fn check_status(status: std::io::Result<ExitStatus>, program: &OsStr) -> Result<
         return Err(CommandError::Failed {
             command: program.to_os_string(),
             exit_info,
+            output: failure_output(stderr),
         });
     }
 
     Ok(())
+}
+
+/// The tail of a failed command's standard error, as an error suffix.
+///
+/// A tool's own diagnostics are the only thing that explains a failure, and the default
+/// output mode used to throw them away. The text is decoded lossily: on Windows a program
+/// may print in the console's code page rather than UTF-8, and a mangled character is
+/// still more use than a bare exit code.
+fn failure_output(stderr: Option<&[u8]>) -> String {
+    let Some(stderr) = stderr else {
+        return String::new();
+    };
+
+    let text = String::from_utf8_lossy(stderr);
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+
+    let start = lines.len().saturating_sub(FAILURE_OUTPUT_LINES);
+    format!("\n--- output ---\n{}", lines[start..].join("\n"))
 }
 
 /// Run `program` and return what it wrote to standard output.
@@ -232,7 +286,7 @@ where
         command: program.to_os_string(),
         error,
     })?;
-    check_status(Ok(output.status), program)?;
+    check_status(Ok(output.status), program, None)?;
 
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -479,6 +533,49 @@ mod tests {
         assert!(result.is_ok());
     }
 
+    /// The default output mode is `none`, and it used to discard both streams, so a
+    /// failed tool reported an exit code and nothing else. The tail of standard error is
+    /// the one thing that says why a build failed.
+    #[test]
+    fn a_failed_command_reports_what_it_wrote_to_stderr() {
+        #[cfg(windows)]
+        let (program, args) = ("cmd", vec!["/C", "echo boom 1>&2 & exit 3"]);
+        #[cfg(unix)]
+        let (program, args) = ("sh", vec!["-c", "echo boom >&2; exit 3"]);
+
+        let error = execute_command(
+            program,
+            args,
+            None,
+            None::<&[(&str, &str)]>,
+            &CommandOutputMode::None,
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("boom"), "stderr is missing from: {error}");
+        assert!(error.contains("exit code 3"), "{error}");
+        assert!(
+            error.starts_with("Command "),
+            "the program is still part of the message: {error}"
+        );
+    }
+
+    /// Only the tail is kept: a tool that prints thousands of lines must not turn one
+    /// error message into a screenful, and the useful part is at the end.
+    #[test]
+    fn only_the_last_lines_of_a_failure_are_reported() {
+        let lines: Vec<String> = (0..(FAILURE_OUTPUT_LINES + 5))
+            .map(|index| format!("line {index}"))
+            .collect();
+        let stderr = lines.join("\n");
+
+        let rendered = failure_output(Some(stderr.as_bytes()));
+
+        assert!(rendered.contains(&format!("line {}", FAILURE_OUTPUT_LINES + 4)));
+        assert!(!rendered.contains("line 0\n"), "{rendered}");
+        assert_eq!(rendered.lines().count(), FAILURE_OUTPUT_LINES + 2);
+    }
     #[test]
     fn test_execute_command_failure() {
         // Test with a command that should fail

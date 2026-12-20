@@ -122,7 +122,13 @@ pub fn notarize_dmg(
         None,
         None::<&[(&str, &str)]>,
         command_output_mode,
-    )?;
+    )
+    .with_context(|| {
+        format!(
+            "failed to staple the notarization ticket to {}",
+            dmg_path.display()
+        )
+    })?;
 
     info!("DMG notarization and stapling completed");
     Ok(())

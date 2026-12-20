@@ -127,6 +127,7 @@ mod tests {
         let cmd_err = CommandError::Failed {
             command: OsString::from("test"),
             exit_info: "exit code 1".to_string(),
+            output: String::new(),
         };
         let err: Error = cmd_err.into();
         assert!(matches!(err, Error::Command(_)));

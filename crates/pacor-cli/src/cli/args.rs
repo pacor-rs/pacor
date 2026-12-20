@@ -64,7 +64,7 @@ pub struct Cli {
         global = true,
         default_value = "none",
         value_name = "MODE",
-        help = "Command output: none (default), normal or verbose"
+        help = "Command output: none (default), normal or verbose; a failed command still reports the last lines it wrote to stderr"
     )]
     pub command_output: CommandOutputMode,
 
