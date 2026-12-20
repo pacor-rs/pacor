@@ -326,13 +326,24 @@ impl PacorConfig {
             return Some("must not be the project root itself");
         };
 
-        // `flutter clean` runs after every build and removes `build/` wholesale, so an
-        // artifact directory inside it is deleted by the run that produced it — the
-        // build then reports success with paths that no longer exist.
+        // The artifacts have to survive the run that produced them. Two directories below the
+        // project root are deleted wholesale afterwards: `build/` by the `flutter clean` that
+        // follows every build, and `tmp/` by the backends' own cleanup step, which is where
+        // `--split-debug-info` writes. An output directory inside either one is deleted after
+        // the artifacts are written, and the build then prints success with paths that no
+        // longer exist - measured with `output_dir = "tmp"`: exit code 0, "Build Completed
+        // Successfully", and both listed files gone.
         if first_component == std::ffi::OsStr::new("build") {
             return Some(
                 "must not be inside Flutter's `build/` directory, which `flutter clean` removes \
                  after every build",
+            );
+        }
+
+        if first_component == std::ffi::OsStr::new("tmp") {
+            return Some(
+                "must not be inside the project's `tmp/` directory, which the cleanup step \
+                 removes after every build (it holds the split debug symbols)",
             );
         }
 
@@ -618,6 +629,22 @@ mod tests {
         }
     }
 
+    /// `tmp/` holds the `--split-debug-info` output and the cleanup step deletes the
+    /// directory wholesale, so an output directory inside it is removed after the artifacts
+    /// are written. Measured before this guard existed: exit code 0, "Build Completed
+    /// Successfully", and both printed paths gone.
+    #[test]
+    fn an_output_directory_inside_the_symbols_directory_is_rejected() {
+        for output_dir in ["tmp", "tmp/dist", "./tmp/artifacts", "tmp/nested/out"] {
+            let error = config_with_output_dir(output_dir)
+                .validate()
+                .unwrap_err()
+                .to_string();
+
+            assert!(error.contains("build.output_dir"), "{output_dir}: {error}");
+            assert!(error.contains("`tmp/`"), "{output_dir}: {error}");
+        }
+    }
     #[test]
     fn a_plain_relative_output_directory_is_accepted() {
         for output_dir in ["dist", "./dist", "artifacts/linux"] {
