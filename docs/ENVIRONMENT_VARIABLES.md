@@ -312,11 +312,12 @@ echo $PACOR_GITHUB_RAW_MIRROR_TEMPLATE
 echo $PACOR_GITHUB_MIRROR_BASE_URL
 
 # run a pacor command and read the log
-pacor build --verbose
+pacor build -l info
 ```
 
-In verbose mode Pacor prints the download URL it actually uses, which is how you tell whether the
-mirror took effect.
+At `info` level Pacor prints the download URL it actually uses (`Downloading url=…`), which is how
+you tell whether the mirror took effect. The default level is `warn`, so the line is hidden;
+`--command-output verbose` is unrelated, it controls the output of the tools pacor runs.
 
 ## Caveats
 

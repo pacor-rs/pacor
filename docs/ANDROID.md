@@ -489,7 +489,8 @@ tests place their own `flutter` and `jarsigner` stubs), so they run as part of
   `--v4-signing-enabled false`), that both formats are packaged, that a bundle-only
   configuration produces no APK, that AAB signing strips the Gradle signature first and
   keeps the payload, that an APK/AAB pacor did not sign stays untouched, that the checksums
-  cover the published files, that `clean` removes `tmp/`, and the error paths for an empty
+  cover the published files, that the builder's `clean()` removes `tmp/` (the `pacor clean`
+command does not, see above), and the error paths for an empty
   `formats`, an empty `target_abi`, a missing keystore, a missing password, a missing ABI
   artifact and a missing AAB.
 

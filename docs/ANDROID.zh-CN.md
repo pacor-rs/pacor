@@ -416,7 +416,7 @@ cargo test -p pacor-packaging-android
   `.sha1` → `clean`，并断言 `flutter build apk`/`appbundle` 的完整参数向量（只有 APK 那一条带
   `--split-per-abi`）、`apksigner` 的完整签名参数（含 `--v4-signing-enabled false`）、两种格式都被
   打包、bundle-only 配置不产 APK、AAB 签名会先剥离 Gradle 签名且保留负载、未由 pacor 签名的
-  APK/AAB 保持原样、校验和覆盖发布文件、`clean` 删除 `tmp/`，以及空 `formats`、空 `target_abi`、
+  APK/AAB 保持原样、校验和覆盖发布文件、构建器的 `clean()` 删除 `tmp/`（`pacor clean` 命令不删，见上文），以及空 `formats`、空 `target_abi`、
   缺失 keystore、缺失口令、ABI 产物缺失、AAB 缺失这几条错误路径。
 
 仍然没有自动化测试的部分是**真实链路**（`flutter build apk`/`appbundle` 真的出包、两个签名工具
