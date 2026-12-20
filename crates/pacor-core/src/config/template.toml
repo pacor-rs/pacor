@@ -143,7 +143,8 @@ category = "public.app-category.entertainment"
 # DebugProfile.entitlements for debug/profile), so re-signing does not drop the
 # sandbox. Point it somewhere else to override that.
 # codesign_entitlements = "macos/Runner/Release.entitlements"
-# notarize_credentials = "AC_PASSWORD"   # notarytool keychain profile
+# notarize_credentials = "AC_PASSWORD"   # notarytool keychain profile; requires
+# codesign_identity above, because Apple rejects an unsigned image
 # A submission Apple rejects fails the build with the submission id, because
 # notarytool exits 0 either way; `xcrun notarytool log <id> --keychain-profile
 # AC_PASSWORD` is what says why.
