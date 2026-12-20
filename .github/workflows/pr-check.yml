@@ -19,6 +19,9 @@ on:
       - ".github/**"
       - ".cargo/**"
       - "crates/**"
+      # Embedded with `include_str!` in the macOS backend, so a change here changes the
+      # binary exactly the way a change under `crates/**` does.
+      - "tools/**"
       - "docs/**"
       - "*.md"
       - "Cargo.toml"
@@ -56,6 +59,7 @@ jobs:
           filters: |
             code:
               - 'crates/**'
+              - 'tools/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.cargo/**'
@@ -102,7 +106,7 @@ jobs:
         run: |
           host="$(rustc -vV | sed -n 's/^host: //p')"
           if [[ "${host}" != "${{ matrix.target }}" ]]; then
-            echo "::error::${{ matrix.target }} is not this runner's host (${host}): update the matrix here and in pr-check.yml"
+            echo "::error::${{ matrix.target }} is not this runner's host (${host}): update the matrix here and in warm-cache.yml"
             exit 1
           fi
 
