@@ -281,6 +281,9 @@ Authenticode 签名，`flutter.rs` 负责 `flutter build` 调用，`runner.rs` �
 
 ## 开发
 
+把项目构建步骤与平台打包解耦、加入 Cargo 桌面应用（iced 等纯 Cargo 构建的 GUI）的
+[项目来源实施计划](docs/PROJECT_SOURCES.zh-CN.md) 描述了后续工作。
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings

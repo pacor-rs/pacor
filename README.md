@@ -327,6 +327,10 @@ baking the placeholder into the generated source, so a mismatch is loud.
 
 ## Development
 
+The [project-source implementation plan](docs/PROJECT_SOURCES.md) covers separating
+project build steps from platform packaging and adding Cargo desktop applications
+(iced and other plain Cargo-built GUIs).
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
