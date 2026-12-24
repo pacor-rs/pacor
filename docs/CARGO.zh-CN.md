@@ -64,8 +64,8 @@ source 路径就是 destination。destination 是平台资源根下的路径，�
 ## 平台要求
 
 - **Windows** 使用 `platforms.windows.icon_directory`：目录内有 `app.ico`（或恰好一个
-  `.ico`）。Flutter 项目可以回退到 runner 图标；Cargo 项目需要配置它，因为 tools
-  仓库目前还没有发布 Windows 默认图标。
+  `.ico`）。没有配置时 Flutter 项目保留 runner 图标，Cargo 项目下载来自 tools main
+  分支的 `windows/app.ico` 默认图标。
 - **macOS** 需要 `platforms.macos.bundle_identifier`。它的 `platforms.macos.icon_directory`
   应包含 `app.icns`（或恰好一个 `.icns`）。没有配置时，Flutter bundle 保留自己的图标，
   Cargo 应用下载来自 tools main 分支的 `macos/app.icns` 默认图标。Pacor 用可执行文件和资源组装 `.app`，

@@ -113,7 +113,7 @@ categories = [{ Main = "Utility" }]
 [platforms.windows]
 enabled = true
 # Directory with the Windows installer/shortcut icon: `app.ico` or one .ico file.
-# Flutter projects default to the runner icon; a Cargo project needs this.
+# Without it Flutter keeps the runner icon and Cargo downloads the default.
 # icon_directory = "assets/windows"
 # `nsis` installs per user (no administrator rights needed), `msi` installs per
 # machine below Program Files (and therefore needs them). See docs/MSI.md.

@@ -355,30 +355,19 @@ impl ProjectSource for FlutterSource<'_> {
                     &files,
                     &output_dir,
                 )?;
-                let configured = self
+                if let Some(directory) = self
                     .config
                     .platforms
                     .windows
                     .as_ref()
-                    .and_then(|config| config.icon_directory.as_ref());
-                let icon = match configured {
-                    Some(directory) => {
-                        let directory = if directory.is_absolute() {
-                            directory.clone()
-                        } else {
-                            self.project_root.join(directory)
-                        };
-                        pacor_core::core::icon::find_native_icon(&directory, "ico", "app.ico")?
-                    }
-                    None => self
-                        .project_root
-                        .join("windows/runner/resources/app_icon.ico"),
-                };
-                if !icon.is_file() {
-                    bail!(
-                        "the Windows installer icon does not exist: {}; restore windows/runner/resources/app_icon.ico or set `platforms.windows.icon_directory`",
-                        icon.display()
-                    );
+                    .and_then(|config| config.icon_directory.as_ref())
+                {
+                    let directory = if directory.is_absolute() {
+                        directory.clone()
+                    } else {
+                        self.project_root.join(directory)
+                    };
+                    pacor_core::core::icon::find_native_icon(&directory, "ico", "app.ico")?;
                 }
             }
             Platform::Android => {

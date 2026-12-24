@@ -49,6 +49,11 @@ pub fn macos_default_icon_url() -> String {
     format!("https://github.com/{TOOLS_REPOSITORY}/raw/refs/heads/main/macos/app.icns")
 }
 
+/// URL of the Windows default icon, used when no platform icon is configured.
+pub fn windows_default_icon_url() -> String {
+    format!("https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/refs/heads/main/windows/app.ico")
+}
+
 /// Root of pacor's cache of downloaded tools and templates.
 ///
 /// `None` when the platform has no user configuration directory.
@@ -82,6 +87,14 @@ mod tests {
         assert_eq!(
             macos_default_icon_url(),
             "https://github.com/pacor-rs/tools/raw/refs/heads/main/macos/app.icns"
+        );
+    }
+
+    #[test]
+    fn the_default_windows_icon_url_uses_the_tools_main_branch_path() {
+        assert_eq!(
+            windows_default_icon_url(),
+            "https://raw.githubusercontent.com/pacor-rs/tools/refs/heads/main/windows/app.ico"
         );
     }
 

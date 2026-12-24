@@ -206,10 +206,10 @@ impl ProjectSource for CargoSource<'_> {
         {
             bail!("a Cargo application on macOS needs `platforms.macos.bundle_identifier`");
         }
-        if target == Platform::Windows && self.windows_icon()?.is_none() {
-            bail!(
-                "a Cargo application on Windows needs `platforms.windows.icon_directory` (containing an .ico file); there is no framework default"
-            );
+        if target == Platform::Windows {
+            // No directory means the packager uses the tools default icon; a
+            // configured one must still resolve before the build starts.
+            let _ = self.windows_icon()?;
         }
         Ok(())
     }

@@ -36,7 +36,8 @@ use pacor_core::{
     utils::{
         archive::create_zip_archive_under,
         command::CommandOutputMode,
-        fs::{copy_dir, ensure_directory_exists},
+        downloader::download_file,
+        fs::{copy_dir, ensure_directory_exists, write_file_atomically},
     },
 };
 
@@ -202,6 +203,24 @@ impl<'a> WindowsBuilder<'a> {
         builder.build(root, &self.output_directory, command_output_mode)
     }
 
+    /// Download and cache the Windows default icon from the tools main branch.
+    fn default_icon(&self) -> Result<PathBuf> {
+        let path = self
+            .tools_dir
+            .join("icons")
+            .join(pacor_core::tools::TEMPLATE_REF)
+            .join("app.ico");
+        if path.is_file() {
+            return Ok(path);
+        }
+
+        let url = pacor_core::tools::windows_default_icon_url();
+        info!(url = %url, "Downloading the default Windows icon");
+        let data = download_file(&url)?;
+        write_file_atomically(&path, &data)?;
+        Ok(path)
+    }
+
     fn required_icon(&self, payload: &WindowsApp) -> Result<PathBuf> {
         let configured = match self.windows_config.icon_directory.as_ref() {
             Some(directory) => {
@@ -216,11 +235,13 @@ impl<'a> WindowsBuilder<'a> {
             }
             None => None,
         };
-        let icon = configured.or_else(|| payload.installer_icon.clone()).ok_or_else(|| {
-            anyhow!(
-                "no Windows installer icon is available; configure `platforms.windows.icon_directory` or, for a Flutter project, restore windows/runner/resources/app_icon.ico"
-            )
-        })?;
+        let icon = match configured {
+            Some(icon) => icon,
+            None => match payload.installer_icon.as_ref() {
+                Some(icon) if icon.is_file() => icon.clone(),
+                _ => self.default_icon()?,
+            },
+        };
         if !icon.is_file() {
             bail!("Windows installer icon does not exist: {}", icon.display());
         }

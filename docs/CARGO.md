@@ -71,8 +71,9 @@ would replace a generated file are errors.
 ## Platform requirements
 
 - **Windows** uses `platforms.windows.icon_directory`, a directory containing
-  `app.ico` (or exactly one `.ico`). Flutter projects fall back to the runner
-  icon; a Cargo project needs this because no Windows default is published yet.
+  `app.ico` (or exactly one `.ico`). Without it a Flutter project keeps its
+  runner icon and a Cargo project downloads the `windows/app.ico` default from
+  the tools main branch.
 - **macOS** needs `platforms.macos.bundle_identifier`. Its `platforms.macos.icon_directory`
   must contain `app.icns` (or exactly one `.icns`). Without it, a Flutter bundle
   keeps its own icon and a Cargo app downloads the `macos/app.icns` default from the
