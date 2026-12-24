@@ -152,23 +152,17 @@ impl<'a> CargoSource<'a> {
     }
 
     fn windows_icon(&self) -> Result<Option<PathBuf>> {
-        let Some(icon) = self
+        let Some(directory) = self
             .config
             .platforms
             .windows
             .as_ref()
-            .and_then(|config| config.icon.as_ref())
+            .and_then(|config| config.icon_directory.as_ref())
         else {
             return Ok(None);
         };
-        let path = self.resolve_project_path(icon);
-        if !path.is_file() {
-            bail!(
-                "`platforms.windows.icon` points at {} which is not a file",
-                path.display()
-            );
-        }
-        Ok(Some(path))
+        let directory = self.resolve_project_path(directory);
+        pacor_core::core::icon::find_native_icon(&directory, "ico", "app.ico").map(Some)
     }
 
     fn resolve_project_path(&self, path: &Path) -> PathBuf {
@@ -214,7 +208,7 @@ impl ProjectSource for CargoSource<'_> {
         }
         if target == Platform::Windows && self.windows_icon()?.is_none() {
             bail!(
-                "a Cargo application on Windows needs `platforms.windows.icon` (an .ico file); there is no framework default"
+                "a Cargo application on Windows needs `platforms.windows.icon_directory` (containing an .ico file); there is no framework default"
             );
         }
         Ok(())

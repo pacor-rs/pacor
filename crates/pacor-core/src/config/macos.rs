@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 /// macOS platform configuration
@@ -26,6 +28,15 @@ pub struct MacOSBuildConfig {
     /// Default is "public.app-category.entertainment".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+
+    /// Directory containing the macOS application icon.
+    ///
+    /// An `app.icns` file wins; otherwise the directory must hold exactly one
+    /// `.icns` file. Relative paths are resolved against the project root. When
+    /// neither this nor a Flutter bundle's own icon is available, the pinned
+    /// macOS default icon is downloaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_directory: Option<PathBuf>,
 
     /// macOS DMG background image
     ///
@@ -73,6 +84,7 @@ impl Default for MacOSBuildConfig {
             bundle_identifier: None,
             minimum_system_version: Some("10.14".to_string()),
             category: Some("public.app-category.entertainment".to_string()),
+            icon_directory: None,
             dmg_background: None,
             dmg_window_size: None,
             codesign_identity: None,

@@ -203,16 +203,22 @@ impl<'a> WindowsBuilder<'a> {
     }
 
     fn required_icon(&self, payload: &WindowsApp) -> Result<PathBuf> {
-        let configured = self.windows_config.icon.as_ref().map(|path| {
-            if path.is_absolute() {
-                path.clone()
-            } else {
-                self.project_root.join(path)
+        let configured = match self.windows_config.icon_directory.as_ref() {
+            Some(directory) => {
+                let directory = if directory.is_absolute() {
+                    directory.clone()
+                } else {
+                    self.project_root.join(directory)
+                };
+                Some(pacor_core::core::icon::find_native_icon(
+                    &directory, "ico", "app.ico",
+                )?)
             }
-        });
+            None => None,
+        };
         let icon = configured.or_else(|| payload.installer_icon.clone()).ok_or_else(|| {
             anyhow!(
-                "no Windows installer icon is available; configure `platforms.windows.icon` or, for a Flutter project, restore windows/runner/resources/app_icon.ico"
+                "no Windows installer icon is available; configure `platforms.windows.icon_directory` or, for a Flutter project, restore windows/runner/resources/app_icon.ico"
             )
         })?;
         if !icon.is_file() {

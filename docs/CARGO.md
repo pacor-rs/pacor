@@ -70,12 +70,16 @@ would replace a generated file are errors.
 
 ## Platform requirements
 
-- **Windows** needs `platforms.windows.icon` pointing at an `.ico` file. Flutter
-  projects fall back to the runner icon; a Cargo project has no framework default.
-- **macOS** needs `platforms.macos.bundle_identifier`. Pacor assembles the `.app`
-  from the executable and the resources, then runs the normal localization,
+- **Windows** uses `platforms.windows.icon_directory`, a directory containing
+  `app.ico` (or exactly one `.ico`). Flutter projects fall back to the runner
+  icon; a Cargo project needs this because no Windows default is published yet.
+- **macOS** needs `platforms.macos.bundle_identifier`. Its `platforms.macos.icon_directory`
+  must contain `app.icns` (or exactly one `.icns`). Without it, a Flutter bundle
+  keeps its own icon and a Cargo app downloads the pinned `macos/app.icns`
+  default. Pacor assembles the `.app`, then runs the normal localization,
   signing, notarization and DMG steps.
-- **Linux** uses `platforms.linux.icon_directory` as for every other source.
+- **Linux** uses `platforms.linux.icon_directory` as for every other source and
+  falls back to the default icon set already published there.
 
 `pacor clean` removes pacor's artifacts and staging, but does not delete Cargo's
 shared `target/` directory.

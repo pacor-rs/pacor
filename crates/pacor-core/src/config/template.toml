@@ -112,9 +112,9 @@ categories = [{ Main = "Utility" }]
 # ---------------------------------------------------------------------------
 [platforms.windows]
 enabled = true
-# Installer and shortcut icon. Flutter projects default to the runner icon;
-# a Cargo project needs this .ico file.
-# icon = "assets/app.ico"
+# Directory with the Windows installer/shortcut icon: `app.ico` or one .ico file.
+# Flutter projects default to the runner icon; a Cargo project needs this.
+# icon_directory = "assets/windows"
 # `nsis` installs per user (no administrator rights needed), `msi` installs per
 # machine below Program Files (and therefore needs them). See docs/MSI.md.
 installer_format = "nsis"      # nsis | msi
@@ -148,6 +148,9 @@ enabled = true
 # Required for a Cargo project: the stable reverse-DNS bundle identifier.
 # Flutter projects without this setting keep the identifier Flutter generated.
 # bundle_identifier = "com.example.myapp"
+# Directory with the macOS icon: `app.icns` or one .icns file. Without it a
+# Flutter bundle keeps its own icon and a Cargo app uses the pinned default.
+# icon_directory = "assets/macos"
 minimum_system_version = "10.14"
 category = "public.app-category.entertainment"
 # Both lay the installer window out with Finder automation, so setting either

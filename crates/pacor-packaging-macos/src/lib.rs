@@ -32,7 +32,8 @@ use pacor_core::core::source::{
 };
 use pacor_core::platforms::{BuildArtifact, Platform};
 use pacor_core::utils::command::CommandOutputMode;
-use pacor_core::utils::fs::ensure_directory_exists;
+use pacor_core::utils::downloader::download_file;
+use pacor_core::utils::fs::{ensure_directory_exists, write_file_atomically};
 
 /// Packages a built macOS application into a DMG and an updater archive.
 pub struct MacOSAppBuilder<'a> {
@@ -115,6 +116,49 @@ impl<'a> MacOSAppBuilder<'a> {
         }
 
         Ok(default.filter(|path| path.is_file()).map(Path::to_path_buf))
+    }
+
+    /// Resolve an explicitly configured `.icns` icon directory.
+    fn configured_icon(&self) -> Result<Option<PathBuf>> {
+        let Some(directory) = self.macos_config.icon_directory.as_ref() else {
+            return Ok(None);
+        };
+        let directory = if directory.is_absolute() {
+            directory.clone()
+        } else {
+            self.project_root.join(directory)
+        };
+        pacor_core::core::icon::find_native_icon(&directory, "icns", "app.icns").map(Some)
+    }
+
+    /// Download and cache the pinned macOS default icon.
+    fn default_icon(&self) -> Result<PathBuf> {
+        let path = self
+            .tools_dir
+            .join("icons")
+            .join(pacor_core::tools::TEMPLATE_REF)
+            .join("app.icns");
+        if path.is_file() {
+            return Ok(path);
+        }
+
+        let url = pacor_core::tools::macos_default_icon_url();
+        info!(url = %url, "Downloading the default macOS icon");
+        let data = download_file(&url)?;
+        write_file_atomically(&path, &data)?;
+        Ok(path)
+    }
+
+    /// Pick the icon for this build: configuration, then a source-supplied
+    /// Flutter bundle icon, then the platform default for a bare executable.
+    fn resolved_icon(&self, payload: &MacOSApp) -> Result<Option<PathBuf>> {
+        if let Some(icon) = self.configured_icon()? {
+            return Ok(Some(icon));
+        }
+        match payload {
+            MacOSApp::Executable { .. } => self.default_icon().map(Some),
+            MacOSApp::Bundle { .. } => Ok(None),
+        }
     }
 
     /// Put a bare executable and its resources into a minimal `.app` bundle.
@@ -264,6 +308,10 @@ impl TargetPackager for MacOSAppBuilder<'_> {
                 "macOS application bundle does not exist: {}",
                 bundle.display()
             );
+        }
+
+        if let Some(icon) = self.resolved_icon(payload)? {
+            localization::install_icon(&bundle, &icon)?;
         }
 
         let artifacts = self.build_from_bundle(

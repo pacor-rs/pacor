@@ -63,10 +63,14 @@ source 路径就是 destination。destination 是平台资源根下的路径，�
 
 ## 平台要求
 
-- **Windows** 需要 `platforms.windows.icon` 指向一个 `.ico` 文件。Flutter 项目可以回退到
-  runner 图标；Cargo 项目没有框架默认值。
-- **macOS** 需要 `platforms.macos.bundle_identifier`。Pacor 用可执行文件和资源组装
-  `.app`，再走正常的本地化、签名、公证与 DMG 流程。
-- **Linux** 与其他来源一样使用 `platforms.linux.icon_directory`。
+- **Windows** 使用 `platforms.windows.icon_directory`：目录内有 `app.ico`（或恰好一个
+  `.ico`）。Flutter 项目可以回退到 runner 图标；Cargo 项目需要配置它，因为 tools
+  仓库目前还没有发布 Windows 默认图标。
+- **macOS** 需要 `platforms.macos.bundle_identifier`。它的 `platforms.macos.icon_directory`
+  应包含 `app.icns`（或恰好一个 `.icns`）。没有配置时，Flutter bundle 保留自己的图标，
+  Cargo 应用下载固定的 `macos/app.icns` 默认图标。Pacor 用可执行文件和资源组装 `.app`，
+  再走正常的本地化、签名、公证与 DMG 流程。
+- **Linux** 与其他来源一样使用 `platforms.linux.icon_directory`，未配置时使用已经发布的
+  默认图标集。
 
 `pacor clean` 删除 pacor 的产物和暂存，但不会删除 Cargo 共享的 `target/` 目录。

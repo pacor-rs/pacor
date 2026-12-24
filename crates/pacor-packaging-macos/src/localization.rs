@@ -111,6 +111,30 @@ fn write_info_plist(path: &Path, plist: &Plist) -> Result<()> {
         .with_context(|| format!("failed to write {}", path.display()))
 }
 
+/// Install an `.icns` as the app's icon and name it in `Info.plist`.
+///
+/// The icon is copied under the fixed `app.icns` name so a configured file and
+/// the downloaded default both update the same key and resource.
+pub fn install_icon(app_bundle_path: &Path, icon_path: &Path) -> Result<()> {
+    let resources_dir = app_bundle_path.join("Contents/Resources");
+    ensure_directory_exists(&resources_dir)?;
+    fs::copy(icon_path, resources_dir.join("app.icns")).with_context(|| {
+        format!(
+            "failed to install the macOS icon {} into {}",
+            icon_path.display(),
+            resources_dir.display()
+        )
+    })?;
+
+    let plist_path = info_plist_path(app_bundle_path);
+    let mut plist = read_info_plist(&plist_path)?;
+    plist.insert("CFBundleIconFile", "app.icns")?;
+    write_info_plist(&plist_path, &plist)?;
+
+    debug!(icon = %icon_path.display(), "macOS application icon installed");
+    Ok(())
+}
+
 /// Write the bundle identity from `pacor.toml` into the built `Info.plist`.
 ///
 /// Flutter's macOS template points `CFBundleIdentifier` at Xcode's
@@ -306,5 +330,23 @@ mod tests {
 
         let plist = fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap();
         assert_eq!(plist, INFO_PLIST, "nothing configured, nothing to write");
+    }
+
+    #[test]
+    fn an_icon_is_installed_and_named_in_info_plist() {
+        let temp = TempDir::new().unwrap();
+        let bundle = bundle(&temp);
+        let source = temp.path().join("custom.icns");
+        fs::write(&source, b"icns").unwrap();
+
+        install_icon(&bundle, &source).unwrap();
+
+        assert_eq!(
+            fs::read(bundle.join("Contents/Resources/app.icns")).unwrap(),
+            b"icns"
+        );
+        let plist = fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap();
+        assert!(plist.contains("<key>CFBundleIconFile</key>"), "{plist}");
+        assert!(plist.contains("<string>app.icns</string>"), "{plist}");
     }
 }
