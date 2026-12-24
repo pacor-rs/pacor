@@ -75,8 +75,8 @@ would replace a generated file are errors.
   icon; a Cargo project needs this because no Windows default is published yet.
 - **macOS** needs `platforms.macos.bundle_identifier`. Its `platforms.macos.icon_directory`
   must contain `app.icns` (or exactly one `.icns`). Without it, a Flutter bundle
-  keeps its own icon and a Cargo app downloads the pinned `macos/app.icns`
-  default. Pacor assembles the `.app`, then runs the normal localization,
+  keeps its own icon and a Cargo app downloads the `macos/app.icns` default from the
+  tools main branch. Pacor assembles the `.app`, then runs the normal localization,
   signing, notarization and DMG steps.
 - **Linux** uses `platforms.linux.icon_directory` as for every other source and
   falls back to the default icon set already published there.

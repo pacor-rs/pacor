@@ -131,7 +131,7 @@ impl<'a> MacOSAppBuilder<'a> {
         pacor_core::core::icon::find_native_icon(&directory, "icns", "app.icns").map(Some)
     }
 
-    /// Download and cache the pinned macOS default icon.
+    /// Download and cache the macOS default icon from the tools main branch.
     fn default_icon(&self) -> Result<PathBuf> {
         let path = self
             .tools_dir

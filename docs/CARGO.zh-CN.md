@@ -68,7 +68,7 @@ source 路径就是 destination。destination 是平台资源根下的路径，�
   仓库目前还没有发布 Windows 默认图标。
 - **macOS** 需要 `platforms.macos.bundle_identifier`。它的 `platforms.macos.icon_directory`
   应包含 `app.icns`（或恰好一个 `.icns`）。没有配置时，Flutter bundle 保留自己的图标，
-  Cargo 应用下载固定的 `macos/app.icns` 默认图标。Pacor 用可执行文件和资源组装 `.app`，
+  Cargo 应用下载来自 tools main 分支的 `macos/app.icns` 默认图标。Pacor 用可执行文件和资源组装 `.app`，
   再走正常的本地化、签名、公证与 DMG 流程。
 - **Linux** 与其他来源一样使用 `platforms.linux.icon_directory`，未配置时使用已经发布的
   默认图标集。

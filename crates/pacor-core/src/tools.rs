@@ -40,18 +40,13 @@ pub fn template_url(path: &str) -> String {
     format!("https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/refs/tags/{TEMPLATE_REF}/{path}")
 }
 
-/// Revision of the tools repository that first published the macOS default icon.
-///
-/// The pinned template tag predates this asset, so the default icon is pinned to
-/// the commit that added it. A commit is immutable just like a tag; replace this
-/// with a tag once one includes the icon.
-const MACOS_DEFAULT_ICON_REVISION: &str = "92c8dc5363d0f57ca9b877c3fd67b9d3482cc85c";
-
 /// URL of the macOS default icon, used when no platform icon is configured.
+///
+/// This asset is currently served from the tools repository's main branch.
+/// The download still lands in a cache keyed by [`TEMPLATE_REF`], so bumping
+/// the template tag is what refreshes a cached copy.
 pub fn macos_default_icon_url() -> String {
-    format!(
-        "https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/{MACOS_DEFAULT_ICON_REVISION}/macos/app.icns"
-    )
+    format!("https://github.com/{TOOLS_REPOSITORY}/raw/refs/heads/main/macos/app.icns")
 }
 
 /// Root of pacor's cache of downloaded tools and templates.
@@ -83,16 +78,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_macos_icon_url_is_pinned_to_an_immutable_revision() {
-        let url = macos_default_icon_url();
-        assert!(url.ends_with("/macos/app.icns"), "{url}");
-        assert!(
-            url.contains("92c8dc5363d0f57ca9b877c3fd67b9d3482cc85c"),
-            "{url}"
-        );
-        assert!(
-            !url.contains("/main/"),
-            "a branch could change the default icon: {url}"
+    fn the_default_macos_icon_url_uses_the_tools_main_branch_path() {
+        assert_eq!(
+            macos_default_icon_url(),
+            "https://github.com/pacor-rs/tools/raw/refs/heads/main/macos/app.icns"
         );
     }
 
