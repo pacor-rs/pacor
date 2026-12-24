@@ -46,7 +46,7 @@ pub fn template_url(path: &str) -> String {
 /// The download still lands in a cache keyed by [`TEMPLATE_REF`], so bumping
 /// the template tag is what refreshes a cached copy.
 pub fn macos_default_icon_url() -> String {
-    format!("https://github.com/{TOOLS_REPOSITORY}/raw/refs/heads/main/macos/app.icns")
+    format!("https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/refs/heads/main/macos/app.icns")
 }
 
 /// URL of the Windows default icon, used when no platform icon is configured.
@@ -86,7 +86,7 @@ mod tests {
     fn the_default_macos_icon_url_uses_the_tools_main_branch_path() {
         assert_eq!(
             macos_default_icon_url(),
-            "https://github.com/pacor-rs/tools/raw/refs/heads/main/macos/app.icns"
+            "https://raw.githubusercontent.com/pacor-rs/tools/refs/heads/main/macos/app.icns"
         );
     }
 
