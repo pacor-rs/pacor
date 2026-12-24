@@ -150,7 +150,7 @@ curl -sL https://github.com/tauri-apps/binary-releases/releases/download/nsis-3/
 ```
 
 缓存位于 `<用户配置目录>/pacor/windows/nsis/<模板 tag>`，在 Windows 上即
-`%APPDATA%\pacor\windows\nsis\1.1\`。该目录同时保存 NSIS 发行版与固定 tag 的模板：
+`%APPDATA%\pacor\windows\nsis\1.2\`。该目录同时保存 NSIS 发行版与固定 tag 的模板：
 
 ```
 makensis.exe                  # NSIS 发行版（必要时下载）
@@ -162,7 +162,7 @@ languages/<NSIS 语言>.nsh     # 各语言的 SECTION_*/DESC_*/MSG_* 字符串
 
 模板与渲染它们的代码一起版本化，tag 固定在
 [`crates/pacor-core/src/tools.rs`](../crates/pacor-core/src/tools.rs) 的 `TEMPLATE_REF`
-（GNU 风格版本号，当前为 `1.1`；仓库为 [pacor-rs/tools](https://github.com/pacor-rs/tools)）。
+（GNU 风格版本号，当前为 `1.2`；仓库为 [pacor-rs/tools](https://github.com/pacor-rs/tools)）。
 `pacor cache clean` 会删除整个缓存，下次构建重新下载。
 
 使用缓存中的 NSIS 时，该目录就是 `$NSISDIR`，插件会被安装到
@@ -172,7 +172,7 @@ languages/<NSIS 语言>.nsh     # 各语言的 SECTION_*/DESC_*/MSG_* 字符串
 ### MSI 的工具链缓存
 
 MSI 使用固定版本的 WiX（`wix314-binaries.zip`，约 39 MB，解压即用、不依赖已安装的
-.NET SDK 或安装程序），缓存在 `%APPDATA%\pacor\windows\wix\1.1\`，与 NSIS 同构：
+.NET SDK 或安装程序），缓存在 `%APPDATA%\pacor\windows\wix\1.2\`，与 NSIS 同构：
 
 ```
 candle.exe / light.exe / ...   # WiX 工具链（必要时下载）
@@ -220,12 +220,14 @@ culture.wxl.tmpl               # 本地化模板，每个语言渲染一份
 
 ## 安装与卸载（实测行为）
 
-以下行为由真实的 `flutter create` 示例项目实际安装/卸载验证过（对应固定模板 `1.1`）：
+以下行为由真实的 `flutter create` 示例项目实际安装/卸载验证过（对应固定模板 `1.1`；
+开始菜单结构在 `1.2` 改变，见下文）：
 
 - 安装到 `%LOCALAPPDATA%\<name>`，并创建本地化快捷方式：桌面
-  `$(APP_DISPLAY_NAME).lnk`、开始菜单文件夹 `<name>\`（含应用与卸载两个快捷方式）；
-  安装后的程序可以直接运行；
-- 卸载会删除安装目录、桌面与开始菜单快捷方式，以及「应用和功能」中的注册项；
+  `$(APP_DISPLAY_NAME).lnk` 和开始菜单顶层的一个快捷方式（没有应用目录，也没有卸载
+  快捷方式）；模板 `1.2` 会在升级时清掉 `1.1` 留下的 `<name>\` 目录；安装后的程序可以
+  直接运行；
+- 卸载会删除安装目录、桌面与开始菜单快捷方式（以及 `1.1` 遗留的目录），以及「应用和功能」中的注册项；
 - **模板里的 `MessageBox` 在静默模式下不会被抑制**，因此 `setup.exe /S`、
   `Uninstall.exe /S` 都会在完成实际操作后停在对话框上、进程不退出：
   安装停在 `Function .onInstSuccess` 的「是否立即启动」，卸载停在卸载段末尾的
@@ -235,7 +237,7 @@ culture.wxl.tmpl               # 本地化模板，每个语言渲染一份
   因此启动的进程约 2 秒后即返回，真正的删除在后台继续（实测数十秒）；
 - 卸载后可能残留一个只含 `InstallDir`、`Version` 两个值的 `HKCU\Software\<name>`：
   模板用 `DeleteRegKey /ifempty` 清理它，而键内仍有值，因此不会被删除。
-  这是固定模板 `1.1` 的行为，可手工删除该键。
+  这是固定模板 `1.2` 的行为，可手工删除该键。
 
 ## 清理
 
@@ -350,7 +352,7 @@ msiexec /a .\dist\<name>-<version>-<arch>-<locale>.msi /qn TARGETDIR=C:\temp\unp
 
 ```powershell
 $env:PACOR_NSIS_TOOLCHAIN_DIR = "$env:TEMP\pacor-nsis"
-$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.1"
+$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.2"
 cargo test -p pacor-packaging-windows -- --ignored
 ```
 

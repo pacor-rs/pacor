@@ -270,7 +270,7 @@ Windows runner 元数据）现在位于 `pacor-source-flutter`。
 `pacor-core/src/tools.rs` 固定了本次构建所针对的标签，每个后端都从它推导下载 URL。
 
 这样模板与渲染它们的代码始终同步——模板的改动到不了不理解它的 pacor 构建。标签同时也是
-每个缓存路径的一部分（`<tools>/deb/1.1`、`<tools>/icons/1.1` 等），所以只要提升标签就能让
+每个缓存路径的一部分（`<tools>/deb/1.2`、`<tools>/icons/1.2` 等），所以只要提升标签就能让
 陈旧副本失效；标签内容不可变，因此不需要其它机制。
 
 标签采用 GNU 风格版本号（`MAJOR.MINOR`，可选带补丁号），而不是带 `v` 前缀的形式：

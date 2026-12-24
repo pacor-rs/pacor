@@ -129,8 +129,8 @@ https://github.com/flutter/flutter/releases/download/3.0.0/flutter_linux_3.0.0-s
 https://gh.my-website.ccwu.cc/github.com/flutter/flutter/releases/download/3.0.0/flutter_linux_3.0.0-stable.tar.xz
 ```
 
-raw 链接同理：`https://raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.1/windows/wix/main.wxs`
-会变成 `https://gh.my-website.ccwu.cc/raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.1/windows/wix/main.wxs`
+raw 链接同理：`https://raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.2/windows/wix/main.wxs`
+会变成 `https://gh.my-website.ccwu.cc/raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.2/windows/wix/main.wxs`
 （这条映射由 `utils::downloader` 的单元测试固定下来）。ghproxy 这类代理对
 `https://<镜像>/<主机>/<路径>` 与 `https://<镜像>/https://<主机>/<路径>` 两种写法都接受，
 因此 base URL 模式可以直接使用。

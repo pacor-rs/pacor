@@ -312,7 +312,7 @@ written against, and every backend derives its download URLs from it.
 
 That keeps the templates and the code that renders them in lockstep — a template
 change cannot reach a pacor build that does not understand it. It also means the
-tag is part of each cache path (`<tools>/deb/1.1`, `<tools>/icons/1.1`, …), so
+tag is part of each cache path (`<tools>/deb/1.2`, `<tools>/icons/1.2`, …), so
 bumping the tag is all it takes to invalidate stale copies; tag contents are
 immutable, so nothing else is required.
 
