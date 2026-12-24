@@ -17,7 +17,7 @@
 
 ### PACOR_BUILD_MODE
 
-**用途**: 覆盖 `[build] flutter_build_mode`。
+**用途**: 覆盖 `[build] mode`。
 
 **格式**: `release`、`debug` 或 `profile`。
 

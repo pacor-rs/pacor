@@ -9,10 +9,10 @@
 
 # Pacor
 
-A cross-platform packaging tool for Flutter applications.
+A cross-platform packaging tool for Flutter applications and Cargo desktop applications.
 
 Pacor reads **one `pacor.toml`** describing every supported platform and turns
-your Flutter build output into an installer for the target you choose:
+your build output into an installer for the target you choose:
 
 | Target    | Output                                                  | Status        |
 | --------- | ------------------------------------------------------- | ------------- |
@@ -26,8 +26,10 @@ your Flutter build output into an installer for the target you choose:
 
 ## Scope
 
-Pacor runs `flutter build` and owns everything after it, including the order in
-which those steps have to happen:
+Pacor runs the project build (`flutter build` for Flutter, `cargo build` for a Cargo
+desktop project) and owns everything after it, including the order in which those
+steps have to happen. The [Cargo desktop projects](docs/CARGO.md) guide documents
+the second source.
 
 - **One `pacor.toml`, valid on every host.** Every platform section is parsed on
   every host and every backend is compiled on every host, so a Windows-only
@@ -49,6 +51,7 @@ It is a packaging tool, not a release platform: artifacts are written to
 - **iOS.** Not supported; [`fastforge`](https://pub.dev/packages/fastforge)
   covers IPA and store uploads.
 - **Publishing.** Play, the App Store and release pages are left to CI.
+- **Tauri and framework-owned bundlers.** They need their own source adapter; see [docs/CARGO.md](docs/CARGO.md).
 - **RPM**, and anything else the status table marks "not yet".
 - **Cross-building installers.** Pacor drives the target platform's own
   toolchain, so Windows installers are built on Windows. A CI matrix that only
@@ -67,7 +70,7 @@ The binary is written to `target/release/pacor`.
 ## Quick start
 
 ```bash
-# 1. Create a commented pacor.toml in your Flutter project root
+# 1. Create a commented pacor.toml in your project root
 pacor init
 
 # 2. Edit pacor.toml (app metadata, output dir, per-platform options)
@@ -116,7 +119,7 @@ runtime with a clear "tool X not found" error rather than being silently absent.
 
 ## Configuration
 
-`pacor.toml` lives in the Flutter project root and is read by `pacor build`,
+`pacor.toml` lives in the project root and is read by `pacor build`,
 `pacor clean`, `pacor check` and `pacor config`. When it is missing, loading the
 configuration fails with the expected path and a pointer to `pacor init`, and a key
 pacor does not know is an error too: a typo fails the load instead of quietly falling
@@ -127,6 +130,9 @@ template at
 A trimmed example:
 
 ```toml
+[project]
+kind = "auto"
+
 [app]
 default_locale = "en-US"
 url = "https://example.com"
@@ -137,7 +143,7 @@ display_name = "My App"
 publisher = "My Company"
 
 [build]
-flutter_build_mode = "release"
+mode = "release"
 output_dir = "dist"
 
 [platforms.linux]
@@ -159,9 +165,9 @@ formats = ["apk"]                                  # or ["apk", "aab"] for Googl
 # keystore_file = "android/app/upload-keystore.jks"  # + key_alias and the two passwords
 ```
 
-`flutter_build_mode` selects the Flutter build mode for the Windows, macOS and
-Linux backends and the directory their bundles are read from (for example
-`build/windows/x64/runner/Debug`); Android always builds a release APK.
+`mode` selects the build mode. Flutter uses its release/debug/profile modes and
+the matching output directory (for example `build/windows/x64/runner/Debug`); a
+Cargo project accepts release and debug. Android always builds a release APK.
 
 Secrets are read from the environment first and are never written back:
 `PACOR_WINDOWS_CERT_PASSWORD`, `PACOR_ANDROID_KEYSTORE_PASSWORD`,
@@ -281,8 +287,10 @@ Pacor is a Cargo workspace. Each crate has a single responsibility:
 
 ```
 crates/
-├── pacor-core/                 # config schema, domain model, shared helpers
-├── pacor-packaging/            # target registry (`packager_for`)
+├── pacor-core/                 # config schema, source contract, shared helpers
+├── pacor-source-flutter/       # Flutter metadata, flutter build, Linux template swap
+├── pacor-source-cargo/         # Cargo metadata/build, executable + resources
+├── pacor-packaging/            # source resolution, registry, build pipeline
 ├── pacor-packaging-linux/      # AppImage, DEB, icons, desktop entry
 ├── pacor-packaging-macos/      # DMG, plist, localization, signing, notarization
 ├── pacor-packaging-windows/    # NSIS, MSI, portable ZIP, signtool signing
@@ -290,13 +298,10 @@ crates/
 └── pacor-cli/                  # clap arguments, dispatch, output, binary `pacor`
 ```
 
-Dependencies flow in one direction: `pacor-core` ← `pacor-packaging-*` ←
-`pacor-packaging` ← `pacor-cli`.
-
-Inside the Windows backend: `nsis/` owns the installer (toolchain resolution,
-template provisioning, script rendering), `signing.rs` the Authenticode step,
-`flutter.rs` the `flutter build` invocation and `runner.rs` everything that is
-read back out of the generated runner project.
+Dependencies flow in one direction: `pacor-core` ← source and platform crates ←
+`pacor-packaging` ← `pacor-cli`. A platform packager never depends on a source
+crate; the Flutter-only code (including the Linux runner template handling and
+the Windows runner metadata) now lives in `pacor-source-flutter`.
 
 ### Build templates
 

@@ -1,4 +1,4 @@
-//! `pacor` — cross-platform packaging tool for Flutter applications.
+//! `pacor` — cross-platform packaging tool for Flutter and Cargo desktop applications.
 //!
 //! See [`cli`] for the command-line surface and [`commands`](cli::commands)
 //! for command dispatch. The library is intentionally thin: all domain logic

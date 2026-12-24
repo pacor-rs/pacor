@@ -2,20 +2,20 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum FlutterBuildMode {
+pub enum BuildMode {
     #[default]
     Release,
     Debug,
     Profile,
 }
 
-impl FlutterBuildMode {
+impl BuildMode {
     /// Value passed to `flutter build <target> --<mode>`.
     pub fn as_str(&self) -> &'static str {
         match self {
-            FlutterBuildMode::Release => "release",
-            FlutterBuildMode::Debug => "debug",
-            FlutterBuildMode::Profile => "profile",
+            BuildMode::Release => "release",
+            BuildMode::Debug => "debug",
+            BuildMode::Profile => "profile",
         }
     }
 
@@ -25,9 +25,9 @@ impl FlutterBuildMode {
     /// `Profile`), so they cannot be derived from [`Self::as_str`].
     pub fn dir_name(&self) -> &'static str {
         match self {
-            FlutterBuildMode::Release => "Release",
-            FlutterBuildMode::Debug => "Debug",
-            FlutterBuildMode::Profile => "Profile",
+            BuildMode::Release => "Release",
+            BuildMode::Debug => "Debug",
+            BuildMode::Profile => "Profile",
         }
     }
 
@@ -37,13 +37,13 @@ impl FlutterBuildMode {
     /// mode.
     pub fn supports_obfuscation(&self) -> bool {
         match self {
-            FlutterBuildMode::Release | FlutterBuildMode::Profile => true,
-            FlutterBuildMode::Debug => false,
+            BuildMode::Release | BuildMode::Profile => true,
+            BuildMode::Debug => false,
         }
     }
 }
 
-impl std::str::FromStr for FlutterBuildMode {
+impl std::str::FromStr for BuildMode {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
@@ -58,7 +58,7 @@ impl std::str::FromStr for FlutterBuildMode {
     }
 }
 
-impl std::fmt::Display for FlutterBuildMode {
+impl std::fmt::Display for BuildMode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.as_str())
     }
@@ -68,14 +68,15 @@ impl std::fmt::Display for FlutterBuildMode {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BuildOptions {
-    pub flutter_build_mode: FlutterBuildMode,
+    #[serde(alias = "flutter_build_mode")]
+    pub mode: BuildMode,
     pub output_dir: String,
 }
 
 impl Default for BuildOptions {
     fn default() -> Self {
         Self {
-            flutter_build_mode: FlutterBuildMode::Release,
+            mode: BuildMode::Release,
             output_dir: "dist".to_string(),
         }
     }
@@ -87,51 +88,63 @@ mod tests {
 
     #[test]
     fn test_default_build_mode_is_release() {
-        assert_eq!(FlutterBuildMode::default(), FlutterBuildMode::Release);
+        assert_eq!(BuildMode::default(), BuildMode::Release);
     }
 
     #[test]
     fn test_build_mode_as_str() {
-        assert_eq!(FlutterBuildMode::Release.as_str(), "release");
-        assert_eq!(FlutterBuildMode::Debug.as_str(), "debug");
-        assert_eq!(FlutterBuildMode::Profile.as_str(), "profile");
+        assert_eq!(BuildMode::Release.as_str(), "release");
+        assert_eq!(BuildMode::Debug.as_str(), "debug");
+        assert_eq!(BuildMode::Profile.as_str(), "profile");
     }
 
     #[test]
     fn test_build_mode_display() {
-        assert_eq!(format!("{}", FlutterBuildMode::Release), "release");
+        assert_eq!(format!("{}", BuildMode::Release), "release");
     }
 
     #[test]
     fn test_build_mode_serde() {
         let toml_str = toml::to_string(&BuildOptions {
-            flutter_build_mode: FlutterBuildMode::Debug,
+            mode: BuildMode::Debug,
             output_dir: "dist".to_string(),
         })
         .unwrap();
         assert!(toml_str.contains("debug"));
         let opts: BuildOptions = toml::from_str(&toml_str).unwrap();
-        assert_eq!(opts.flutter_build_mode, FlutterBuildMode::Debug);
+        assert_eq!(opts.mode, BuildMode::Debug);
     }
 
     #[test]
     fn test_build_mode_dir_name() {
-        assert_eq!(FlutterBuildMode::Release.dir_name(), "Release");
-        assert_eq!(FlutterBuildMode::Debug.dir_name(), "Debug");
-        assert_eq!(FlutterBuildMode::Profile.dir_name(), "Profile");
+        assert_eq!(BuildMode::Release.dir_name(), "Release");
+        assert_eq!(BuildMode::Debug.dir_name(), "Debug");
+        assert_eq!(BuildMode::Profile.dir_name(), "Profile");
     }
 
     #[test]
     fn obfuscation_is_rejected_by_debug_builds() {
-        assert!(FlutterBuildMode::Release.supports_obfuscation());
-        assert!(FlutterBuildMode::Profile.supports_obfuscation());
-        assert!(!FlutterBuildMode::Debug.supports_obfuscation());
+        assert!(BuildMode::Release.supports_obfuscation());
+        assert!(BuildMode::Profile.supports_obfuscation());
+        assert!(!BuildMode::Debug.supports_obfuscation());
     }
 
     #[test]
     fn test_build_options_default() {
         let opts = BuildOptions::default();
-        assert_eq!(opts.flutter_build_mode, FlutterBuildMode::Release);
+        assert_eq!(opts.mode, BuildMode::Release);
         assert_eq!(opts.output_dir, "dist");
+    }
+
+    #[test]
+    fn the_legacy_flutter_build_mode_key_is_still_accepted() {
+        let opts: BuildOptions = toml::from_str("flutter_build_mode = \"debug\"").unwrap();
+        assert_eq!(opts.mode, BuildMode::Debug);
+    }
+
+    #[test]
+    fn the_generic_build_mode_key_selects_the_same_mode() {
+        let opts: BuildOptions = toml::from_str("mode = \"profile\"").unwrap();
+        assert_eq!(opts.mode, BuildMode::Profile);
     }
 }

@@ -47,12 +47,12 @@ impl From<&LogLevel> for tracing::Level {
     }
 }
 
-/// Cross-platform packaging tool for Flutter applications.
+/// Cross-platform packaging tool for Flutter and Cargo desktop applications.
 #[derive(Parser)]
 #[command(name = env!("CARGO_PKG_NAME"))]
 #[command(author = "thep0y")]
 #[command(version = env!("CARGO_PKG_VERSION"))]
-#[command(about = "Cross-platform packaging tool for Flutter applications")]
+#[command(about = "Cross-platform packaging tool for Flutter and Cargo desktop applications")]
 pub struct Cli {
     /// Subcommand to execute.
     #[command(subcommand)]
@@ -111,9 +111,9 @@ pub enum Commands {
         #[arg(long, value_name = "FORMAT")]
         format: Vec<String>,
 
-        /// Reuse existing Flutter build artifacts.
-        #[arg(long)]
-        use_existing_flutter_build: bool,
+        /// Reuse existing application build artifacts.
+        #[arg(long, alias = "use-existing-flutter-build")]
+        use_existing_build: bool,
 
         /// Do not clean temporary files after building.
         #[arg(long)]
@@ -125,9 +125,9 @@ pub enum Commands {
     /// Signing is driven by `platforms.android.keystore_file`, so this command
     /// takes no signing switch of its own. See docs/ANDROID.md.
     Android {
-        /// Reuse existing Flutter build artifacts.
-        #[arg(long)]
-        use_existing_flutter_build: bool,
+        /// Reuse existing application build artifacts.
+        #[arg(long, alias = "use-existing-flutter-build")]
+        use_existing_build: bool,
 
         /// Do not clean temporary files after building.
         #[arg(long)]
@@ -184,14 +184,14 @@ mod tests {
 
         let cli = Cli::try_parse_from(argv).unwrap();
         let Commands::Android {
-            use_existing_flutter_build,
+            use_existing_build,
             skip_cleanup,
         } = cli.subcommand
         else {
             panic!("expected the android subcommand");
         };
 
-        (use_existing_flutter_build, skip_cleanup)
+        (use_existing_build, skip_cleanup)
     }
 
     /// The alias exists so nobody has to remember `--target android`, so it has to accept

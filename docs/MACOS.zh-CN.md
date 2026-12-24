@@ -5,7 +5,7 @@
 # Pacor macOS 平台
 
 本文记录 `pacor build --target macos` 的产物、配置、签名与公证流程、缓存布局与故障排查
-（它和其他目标一样接受 `--use-existing-flutter-build` 与 `--skip-cleanup`）。带完整注释的
+（它和其他目标一样接受 `--use-existing-build` 与 `--skip-cleanup`）。带完整注释的
 配置模板见
 [`crates/pacor-core/src/config/template.toml`](../crates/pacor-core/src/config/template.toml)，
 GitHub 镜像相关的环境变量见 [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.zh-CN.md)。
@@ -78,9 +78,9 @@ category = "public.app-category.entertainment"
 
 1. **准备打包工具。** `create-dmg.sh` 及其 `support/` 模板内嵌在二进制里，每次运行都重写到
    缓存目录（见下），因此缓存里的脚本永远不会比正在运行的 pacor 旧。
-2. **`flutter build macos`**，模式取自 `[build] flutter_build_mode`（`--release` /
+2. **`flutter build macos`**，模式取自 `[build] mode`（`--release` /
    `--profile` / `--debug`），对 AOT 模式再加 `--obfuscate --split-debug-info=tmp/`。带
-   `--use-existing-flutter-build` 时跳过这一步，直接打包
+   `--use-existing-build` 时跳过这一步，直接打包
    `build/macos/Build/Products/<mode>/` 里已有的 bundle。
 3. **本地化。** 每种语言写一个 `<language-id>.lproj/InfoPlist.strings`，目录名用 Apple 语言
     ID（`zh-Hans`，不是 `zh-CN`），并在 `Info.plist` 里写入 `CFBundleLocalizations` 与
@@ -168,7 +168,7 @@ Apple rejected the notarization submission <id> with status "Invalid"; run
 
 ## 复用已有 Flutter 构建
 
-`--use-existing-flutter-build` 打包 `build/macos/Build/Products/<mode>/` 里已有的 bundle，跳过
+`--use-existing-build` 打包 `build/macos/Build/Products/<mode>/` 里已有的 bundle，跳过
 上面的第 2 步。其余步骤照常执行——安装打包工具、本地化并写入元数据、签名，并产出 DMG、更新归档
 与校验值。缺少 `<mode>` 目录时会以 `Flutter build output directory does not exist` 失败。
 
@@ -197,5 +197,5 @@ Apple rejected the notarization submission <id> with status "Invalid"; run
 | Gatekeeper 拒绝下载到的 DMG 或 app | 副本未签名，或已签名但未公证/未装订票据 | 同时配置 `codesign_identity` 与 `notarize_credentials`；用 `spctl -a -vvv -t install dist/<name>-<version>-<arch>.dmg` 检查结果 |
 | 安装窗口忽略 `dmg_background` / `dmg_window_size` | 窗口由 Finder 的 AppleScript 布局，需要图形会话与 Finder 自动化权限 | 在已登录的会话里构建，或去掉这两项、接受默认布局 |
 | `codesign_entitlements` 指向的路径不是文件 | 该路径相对项目根目录解析 | 修正路径，或去掉该项以使用 Flutter 生成的 entitlements |
-| 带 `--use-existing-flutter-build` 时 `Flutter build output directory does not exist` | `build/macos/Build/Products/<mode>/` 不存在 | 先不带该开关构建一次 |
+| 带 `--use-existing-build` 时 `Flutter build output directory does not exist` | `build/macos/Build/Products/<mode>/` 不存在 | 先不带该开关构建一次 |
 | `could not read the notarization result: ...` | Apple 改变了 `notarytool` 的 JSON 结构 | 原始输出就在错误信息里；提交本身不受影响，可用 `xcrun notarytool log` 查看 |

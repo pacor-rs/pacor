@@ -7,7 +7,6 @@ use std::{
 use anyhow::Result;
 
 use crate::error::CommandError;
-use crate::utils::command::macros::{command_args, command_args_extend, command_args_push};
 
 pub mod macros;
 
@@ -291,65 +290,6 @@ where
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Determine the Flutter executable name based on the platform.
-#[inline]
-pub const fn flutter_executable() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "flutter.bat"
-    } else {
-        "flutter"
-    }
-}
-
-/// Execute a Flutter subcommand with optional extra arguments.
-fn execute_flutter_subcommand(
-    subcommand: &str,
-    extra_args: &[OsString],
-    working_dir: &Path,
-    command_output_mode: &CommandOutputMode,
-) -> Result<(), CommandError> {
-    let mut args = command_args!(capacity = extra_args.len() + 2, subcommand);
-    command_args_extend!(args, extra_args);
-
-    if matches!(command_output_mode, CommandOutputMode::Verbose) {
-        command_args_push!(args, "--verbose");
-    }
-
-    execute_command(
-        flutter_executable(),
-        args,
-        Some(working_dir),
-        None::<&[(&str, &str)]>,
-        command_output_mode,
-    )
-}
-
-/// Execute `flutter build` with the given arguments.
-///
-/// # Errors
-///
-/// Returns an error if the Flutter build command fails.
-///
-/// # Examples
-///
-/// ```no_run
-/// # use std::path::Path;
-/// # use crate::cli::args::CommandOutputMode;
-/// execute_flutter_build_command(
-///     &["apk", "--release"],
-///     Path::new("./my_flutter_app"),
-///     &CommandOutputMode::Normal,
-/// )?;
-/// # Ok::<(), crate::error::BundleError>(())
-/// ```
-pub fn execute_flutter_build_command(
-    build_args: &[OsString],
-    working_dir: &Path,
-    command_output_mode: &CommandOutputMode,
-) -> Result<(), CommandError> {
-    execute_flutter_subcommand("build", build_args, working_dir, command_output_mode)
-}
-
 #[cfg(windows)]
 fn find_command_with_extension(dir: &Path, command_name: &str) -> Option<std::path::PathBuf> {
     const WINDOWS_EXECUTABLE_EXTENSIONS: [&str; 2] = ["bat", "exe"];
@@ -414,30 +354,6 @@ pub fn find_command_path(command_name: &str) -> Result<Option<std::path::PathBuf
     Ok(None)
 }
 
-/// Execute `flutter clean` to remove build artifacts.
-///
-/// # Errors
-///
-/// Returns an error if the Flutter clean command fails.
-///
-/// # Examples
-///
-/// ```no_run
-/// # use std::path::Path;
-/// # use crate::cli::args::CommandOutputMode;
-/// execute_flutter_clean_command(
-///     Path::new("./my_flutter_app"),
-///     &CommandOutputMode::Normal,
-/// )?;
-/// # Ok::<(), crate::error::BundleError>(())
-/// ```
-pub fn execute_flutter_clean_command(
-    working_dir: &Path,
-    command_output_mode: &CommandOutputMode,
-) -> Result<(), CommandError> {
-    execute_flutter_subcommand("clean", &[], working_dir, command_output_mode)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,16 +378,6 @@ mod tests {
         assert!(!is_executable_file(&plain));
         assert!(is_executable_file(&executable));
     }
-    #[test]
-    fn test_flutter_executable() {
-        let executable = flutter_executable();
-        if cfg!(target_os = "windows") {
-            assert_eq!(executable, "flutter.bat");
-        } else {
-            assert_eq!(executable, "flutter");
-        }
-    }
-
     #[test]
     fn test_configure_output_none() {
         let mut cmd = Command::new("echo");

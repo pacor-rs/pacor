@@ -9,6 +9,8 @@ use pacor_core::{
     utils::command::{CommandOutputMode, macros::command_args},
 };
 
+use crate::commands::flutter_build;
+
 /// Directory (relative to the project root) that split debug symbols go to.
 ///
 /// Release APKs and bundles ship without their Dart AOT symbols
@@ -22,7 +24,7 @@ pub(crate) const SYMBOLS_DIR: &str = "tmp";
 /// Builds the release APKs for every configured ABI in one Flutter invocation.
 ///
 /// Android always builds release: the build mode is part of the file name
-/// rather than of the output directory, so `[build] flutter_build_mode` does not
+/// rather than of the output directory, so `[build] mode` does not
 /// apply here.
 pub(crate) fn build_apk(
     project_root: &Path,
@@ -89,7 +91,7 @@ fn run(
     project_root: &Path,
     command_output_mode: &CommandOutputMode,
 ) -> Result<()> {
-    pacor_core::packaging::flutter_build(&args, project_root, command_output_mode, "android")?;
+    flutter_build(&args, project_root, command_output_mode, "android")?;
 
     Ok(())
 }

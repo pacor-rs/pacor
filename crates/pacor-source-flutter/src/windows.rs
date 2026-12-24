@@ -5,9 +5,11 @@ use std::path::Path;
 use anyhow::Result;
 
 use pacor_core::{
-    config::FlutterBuildMode,
+    config::BuildMode,
     utils::command::{CommandOutputMode, macros::command_args},
 };
+
+use crate::commands::flutter_build;
 
 /// Directory (relative to the project root) that split debug symbols go to.
 ///
@@ -23,7 +25,7 @@ pub(crate) const SYMBOLS_DIR: &str = "tmp";
 /// command.
 pub(crate) fn build(
     project_root: &Path,
-    mode: FlutterBuildMode,
+    mode: BuildMode,
     command_output_mode: &CommandOutputMode,
 ) -> Result<()> {
     info!("Building Flutter application for Windows ({mode})");
@@ -38,7 +40,7 @@ pub(crate) fn build(
         debug!("Not obfuscating: {mode} builds are not AOT");
     }
 
-    pacor_core::packaging::flutter_build(&args, project_root, command_output_mode, "windows")?;
+    flutter_build(&args, project_root, command_output_mode, "windows")?;
 
     info!("Windows application built successfully");
     Ok(())

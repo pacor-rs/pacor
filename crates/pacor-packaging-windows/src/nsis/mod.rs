@@ -25,7 +25,7 @@ use anyhow::{Context, Result};
 
 use pacor_core::{
     config::AppConfig,
-    core::{arch::Arch, project::FlutterProject},
+    core::{arch::Arch, source::ProjectInfo},
     error::{BuildError, Error, PlatformError},
     platforms::BuildArtifact,
     utils::{
@@ -94,7 +94,7 @@ pub(super) struct NsisBuilder<'a> {
     /// Common builder functionality
     app_config: &'a AppConfig,
     project_root: &'a Path,
-    flutter_project: &'a FlutterProject,
+    flutter_project: &'a ProjectInfo,
     nsis_install_dir: &'a Path,
     executable_name: &'a str,
     default_legal_copyright: &'a str,
@@ -105,7 +105,7 @@ impl<'a> NsisBuilder<'a> {
     pub(super) fn new(
         app_config: &'a AppConfig,
         project_root: &'a Path,
-        flutter_project: &'a FlutterProject,
+        flutter_project: &'a ProjectInfo,
         nsis_install_dir: &'a Path,
         executable_name: &'a str,
         icon_path: &'a Path,

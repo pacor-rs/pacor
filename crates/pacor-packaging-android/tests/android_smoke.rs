@@ -21,12 +21,68 @@ use std::{
 
 use pacor_core::{
     config::PacorConfig,
-    core::builder::BundleBuilder,
+    core::source::{BuildRequest, ProjectSource, TargetPackager},
+    platforms::Platform,
     utils::{command::CommandOutputMode, crypto::calculate_sha1},
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use pacor_packaging_android::AndroidBuilder;
+use pacor_source_flutter::FlutterSource;
+
+/// A test-local harness that drives both halves of the new pipeline.
+///
+/// The production CLI never wraps the two together; these tests exercise the
+/// source build and the Android packager without depending on another packager.
+struct TestBuilder<'a> {
+    config: &'a PacorConfig,
+    source: FlutterSource<'a>,
+    packager: AndroidBuilder<'a>,
+}
+
+impl<'a> TestBuilder<'a> {
+    fn new(config: &'a PacorConfig) -> anyhow::Result<Self> {
+        Ok(Self {
+            config,
+            source: FlutterSource::new(config)?,
+            packager: AndroidBuilder::new(config)?,
+        })
+    }
+
+    fn validate(&self) -> anyhow::Result<()> {
+        self.source.validate(Platform::Android)?;
+        self.packager.validate()
+    }
+
+    fn build(
+        &self,
+        skip_flutter_build: bool,
+        command_output: CommandOutputMode,
+    ) -> anyhow::Result<Vec<pacor_core::platforms::BuildArtifact>> {
+        let request = BuildRequest {
+            mode: self.config.build.mode,
+            use_existing_build: skip_flutter_build,
+            command_output,
+        };
+        let goals = self.packager.plan(&self.source, &request)?;
+        let mut artifacts = Vec::new();
+        for goal in goals {
+            let app = self.source.build(goal, &request)?;
+            artifacts.extend(self.packager.package(&app, &request)?);
+        }
+        Ok(artifacts)
+    }
+
+    /// The old builder's `clean` removed only the split symbols; `flutter clean`
+    /// belongs to the CLI's after-build step.
+    fn clean(&self) -> anyhow::Result<()> {
+        let symbols = self.config.project_root()?.join("tmp");
+        if symbols.exists() {
+            fs::remove_dir_all(symbols)?;
+        }
+        Ok(())
+    }
+}
 
 /// Serialises the tests that change `PATH` and the working directory.
 static FIXTURE: Mutex<()> = Mutex::new(());
@@ -372,8 +428,7 @@ fn the_android_backend_packages_apks_without_adb_or_an_android_sdk() {
             // tool, and requiring it made this fail on machines whose
             // `platform-tools` is simply not on `PATH`.
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must not require adb");
 
             // Packaging an existing build must not invoke Flutter at all.
@@ -444,8 +499,7 @@ fn a_configured_keystore_signs_the_apk_with_apksigner() {
             unsafe { env::set_var("PACOR_ANDROID_KEYSTORE_PASSWORD", "store-from-env") };
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             let artifacts = builder
@@ -511,8 +565,7 @@ fn a_debug_signed_apk_is_reported_and_left_untouched() {
             point_at_stub(&fixture, "signing_tool_path");
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             let artifacts = builder
@@ -551,8 +604,7 @@ fn an_app_bundle_is_opt_in_and_packaged_alongside_the_apk() {
             point_at_stub(&fixture, "jarsigner_path");
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             // Both artifacts are packaged from an existing build.
@@ -624,8 +676,7 @@ fn a_bundle_only_configuration_builds_no_apk() {
             point_at_stub(&fixture, "jarsigner_path");
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             let artifacts = builder
@@ -687,8 +738,7 @@ fn a_configured_keystore_signs_the_bundle_with_jarsigner() {
             unsafe { env::set_var("PACOR_ANDROID_KEYSTORE_PASSWORD", "store-from-env") };
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             let artifacts = builder
@@ -798,8 +848,7 @@ fn a_debug_signed_bundle_is_reported() {
             point_at_stub(&fixture, "jarsigner_path");
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             // The warning itself goes to the log; what matters here is that the
@@ -834,8 +883,7 @@ fn a_missing_bundle_names_the_expected_file_and_the_flavor() {
             point_at_stub(&fixture, "jarsigner_path");
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             let Err(error) = builder.build(true, CommandOutputMode::None) else {
@@ -859,8 +907,7 @@ fn an_empty_format_list_is_rejected_before_anything_is_built() {
         temp_env::with_vars(ISOLATED_ENVIRONMENT, || {
             let fixture = Fixture::new("target_abi = [\"arm64-v8a\"]\nformats = []");
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
 
             let error = builder
                 .validate()
@@ -886,8 +933,7 @@ fn an_empty_abi_list_is_rejected_before_anything_is_built() {
             // configuration promised.
             let fixture = Fixture::new("target_abi = []");
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
 
             let error = builder
                 .validate()
@@ -910,8 +956,7 @@ fn an_incomplete_signing_configuration_is_rejected_up_front() {
                 "target_abi = [\"arm64-v8a\"]\nkeystore_file = \"android/missing.jks\"\nkey_alias = \"upload\"",
             );
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
 
             let error = builder
                 .validate()
@@ -940,8 +985,7 @@ fn an_incomplete_signing_configuration_is_rejected_up_front() {
             .unwrap();
 
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             let error = builder
                 .validate()
                 .expect_err("signing without passwords must be rejected")
@@ -962,8 +1006,7 @@ fn an_abi_flutter_did_not_build_is_reported_with_the_directory_contents() {
             // Same order as the CLI: validation first, so the output directory
             // exists by the time the build writes into it.
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             builder.validate().expect("validation must pass");
 
             // `BuildArtifact` intentionally implements no `Debug`, so the error
@@ -1036,8 +1079,7 @@ fn a_build_without_a_validate_still_creates_the_output_directory() {
         temp_env::with_vars(ISOLATED_ENVIRONMENT, || {
             let fixture = Fixture::new("formats = [\"apk\"]");
             let config = fixture.config();
-            let builder =
-                AndroidBuilder::new(&config).expect("the fixture project must be readable");
+            let builder = TestBuilder::new(&config).expect("the fixture project must be readable");
             let output = config
                 .output_dir()
                 .expect("the fixture configures an output dir");

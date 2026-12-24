@@ -104,7 +104,7 @@ signtool sign /fd SHA256 /td SHA256 /tr <timestamp_url> /f <certificate_path> /p
 
 ### 构建模式
 
-`[build] flutter_build_mode`（`release` / `debug` / `profile`，可用 `PACOR_BUILD_MODE` 覆盖）
+`[build] mode`（`release` / `debug` / `profile`，可用 `PACOR_BUILD_MODE` 覆盖）
 决定 `flutter build windows --<mode>`，并决定读取哪个构建目录
 （`build/windows/<arch>/runner/<Release|Debug|Profile>`）。
 `release` 与 `profile` 会附加 `--obfuscate --split-debug-info=tmp/`，调试符号写入项目下的
@@ -258,7 +258,7 @@ culture.wxl.tmpl               # 本地化模板，每个语言渲染一份
 
 ### `No application executable found in ...`
 
-构建目录中没有 `.exe`，或目录不存在。使用 `--use-existing-flutter-build` 时需要先执行
+构建目录中没有 `.exe`，或目录不存在。使用 `--use-existing-build` 时需要先执行
 `flutter build windows`；也可检查 `windows/CMakeLists.txt` 中的 `BINARY_NAME`
 是否与 `pubspec.yaml` 的项目名一致。
 

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::freedesktop::FreeDesktop;
 
 /// Supported Linux package formats.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum LinuxPackageFormat {
     AppImage,

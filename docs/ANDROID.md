@@ -6,7 +6,7 @@
 
 This document covers the artifacts, configuration, signing flow, known limitations and
 troubleshooting of `pacor build --target android` (`pacor android` is its alias, and takes
-the same `--use-existing-flutter-build` and `--skip-cleanup` switches). The
+the same `--use-existing-build` and `--skip-cleanup` switches). The
 fully commented configuration template is
 [`crates/pacor-core/src/config/template.toml`](../crates/pacor-core/src/config/template.toml),
 and the GitHub mirror related environment variables are described in
@@ -130,7 +130,7 @@ production stack trace:
 ### Build mode
 
 The Android backend always builds **release** (both APK and AAB), and
-`[build] flutter_build_mode` and `PACOR_BUILD_MODE` have no effect on it — an APK's build
+`[build] mode` and `PACOR_BUILD_MODE` have no effect on it — an APK's build
 mode shows up in its file name rather than in a directory, so "Android always builds
 release" is deliberate, but it also means those two configuration options are silently
 ignored on Android.
@@ -146,7 +146,7 @@ build ran with, so pacor looks for the file that build could have written:
 2. the only file in the directory matching `app-<abi>-*-release.apk`. With a `flavor`
    configured, that candidate must carry the same flavor — compared case-insensitively,
    because AGP lower-cases it in some versions. Without one, a single candidate is accepted
-   as it is: that is the `--use-existing-flutter-build` case, where whatever built the APK
+   as it is: that is the `--use-existing-build` case, where whatever built the APK
    chose the flavor.
 
 A file carrying a *different* flavor, or the plain name next to a flavored build, cannot be
@@ -339,7 +339,7 @@ debug level only) and does not fail the build.
 | an AAB cannot be installed directly | it is Play's distribution format; local verification needs `bundletool build-apks` or a Play test track |
 | `aab` has to be enabled explicitly | `formats = ["apk"]` is the default: a project that only publishes APKs need not pay for a file it will not use |
 | no Dart obfuscation | `--obfuscate` is not passed; the symbols still go to `tmp/` and are deleted when the build finishes by default (`--skip-cleanup` keeps them) |
-| the build mode is ignored | always release, `flutter_build_mode` / `PACOR_BUILD_MODE` have no effect |
+| the build mode is ignored | always release, `mode` / `PACOR_BUILD_MODE` have no effect |
 | `[app.i18n]` is not used | neither artifact has an install UI, so localization is decided by the app itself and `AndroidManifest.xml` |
 | a single flavor | `flavor` is one value, and a build produces the APK/AAB of one flavor only |
 | the artifact contents are not validated | `versionCode`/`applicationId` are not modified, and existing files in `dist/` are not checked for whether this build produced them |
@@ -451,7 +451,7 @@ JDK (or Android Studio, which ships the JBR), or set `platforms.android.jarsigne
 
 The file in `build/app/outputs/bundle/...` is not a valid zip/AAB (something else
 overwrote it, for example). Run `flutter build appbundle` again, or drop
-`--use-existing-flutter-build`.
+`--use-existing-build`.
 
 ### The APK or AAB is debug signed (`CN=Android Debug`)
 
@@ -505,7 +505,7 @@ For a quick regression you can reuse an existing build and skip the slow Gradle 
 
 ```powershell
 pacor check --target android
-pacor build --target android --use-existing-flutter-build --skip-cleanup
+pacor build --target android --use-existing-build --skip-cleanup
 ```
 
 ### AAB support (added the same day)
@@ -572,7 +572,7 @@ The audit was based on the `README.md`, `README.zh-CN.md`, `docs/MSI.md`,
 `crates/pacor-packaging-android` (a single 250-line file with 0 tests). The environment
 measured: Windows + Rust 1.99 + Flutter 3.32.8, with the Android SDK installed on this
 machine (`platform-tools/adb.exe` present but not on `PATH`); to skip the time
-`flutter build` takes, `--use-existing-flutter-build` drove the "collect → copy → sign"
+`flutter build` takes, `--use-existing-build` drove the "collect → copy → sign"
 stages directly, with stand-in APKs placed in `build/app/outputs/flutter-apk/`.
 
 | Defect | Symptom at the time (measured) | Handling now |

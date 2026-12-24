@@ -67,6 +67,12 @@ pub struct WindowsConfig {
     #[serde(default = "default_portable_build")]
     pub build_portable: bool,
 
+    /// Installer and shortcut icon (an `.ico` file). Relative paths are
+    /// resolved against the project root. Flutter projects may leave this
+    /// unset and keep the runner icon; a Cargo project needs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<PathBuf>,
+
     /// Path to the code signing tool executable (e.g. `signtool.exe`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_tool_path: Option<PathBuf>,
@@ -190,6 +196,7 @@ impl Default for WindowsConfig {
             msi_upgrade_code: None,
             msi_codepage: None,
             build_portable: true,
+            icon: None,
         }
     }
 }

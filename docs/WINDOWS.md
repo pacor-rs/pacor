@@ -117,7 +117,7 @@ produced only after signing has finished.
 
 ### Build mode
 
-`[build] flutter_build_mode` (`release` / `debug` / `profile`, overridable with
+`[build] mode` (`release` / `debug` / `profile`, overridable with
 `PACOR_BUILD_MODE`) decides `flutter build windows --<mode>` and which build directory is
 read (`build/windows/<arch>/runner/<Release|Debug|Profile>`).
 `release` and `profile` add `--obfuscate --split-debug-info=tmp/`, and the debug symbols go
@@ -299,7 +299,7 @@ follows pubspec's semver rules.
 ### `No application executable found in ...`
 
 There is no `.exe` in the build directory, or the directory does not exist. With
-`--use-existing-flutter-build` you have to run `flutter build windows` first; you can also
+`--use-existing-build` you have to run `flutter build windows` first; you can also
 check whether `BINARY_NAME` in `windows/CMakeLists.txt` matches the project name in
 `pubspec.yaml`.
 

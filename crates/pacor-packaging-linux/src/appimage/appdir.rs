@@ -18,15 +18,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use pacor_core::core::freedesktop::FreeDesktop;
-/// Subdirectory of the AppDir's `usr/` holding the bundled libraries.
-///
-/// The whole Flutter bundle is copied into `usr/`, so the layout mirrors the
-/// bundle (`lib/`, `data/`) rather than the Debian one.
-pub(super) const USR_LIB_SUBDIR: &str = "lib";
-
-/// Subdirectory of the AppDir's `usr/` holding the Flutter assets.
-pub(super) const USR_DATA_SUBDIR: &str = "data";
-
+use pacor_core::core::source::Resource;
 use pacor_core::utils::fs::{
     copy_dir, create_symlink, ensure_directory_exists, write_executable_file,
 };
@@ -72,9 +64,9 @@ impl AppDir {
     }
 
     /// Copy the Flutter build output into `usr/` and move the executable to `usr/bin`.
-    pub(super) fn populate(&self, flutter_build_path: &Path, app_name: &str) -> Result<()> {
+    pub(super) fn populate(&self, bundle_root: &Path, app_name: &str) -> Result<()> {
         let usr_dir = self.path.join("usr");
-        copy_dir(flutter_build_path, &usr_dir)?;
+        copy_dir(bundle_root, &usr_dir)?;
 
         let bin_dir = usr_dir.join("bin");
         ensure_directory_exists(&bin_dir)?;
@@ -83,7 +75,7 @@ impl AppDir {
         if !executable.exists() {
             return Err(anyhow::anyhow!(
                 "application executable `{app_name}` not found in {} (did the Flutter build run?)",
-                flutter_build_path.display()
+                bundle_root.display()
             ));
         }
 
@@ -95,6 +87,12 @@ impl AppDir {
 
         debug!(executable = app_name, to = %bin_dir.display(), "Executable moved to usr/bin");
         Ok(())
+    }
+
+    /// Place configured resources under the package-visible resource root.
+    pub(super) fn install_resources(&self, app_name: &str, resources: &[Resource]) -> Result<()> {
+        let root = self.path.join("usr/share").join(app_name);
+        pacor_core::core::source::install_resources(resources, &root)
     }
 
     /// Write the `AppRun` launcher and return its path.

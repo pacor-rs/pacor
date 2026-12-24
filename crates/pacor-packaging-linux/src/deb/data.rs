@@ -23,6 +23,7 @@ use anyhow::Result;
 
 use pacor_core::config::AppConfig;
 use pacor_core::core::freedesktop::FreeDesktop;
+use pacor_core::core::source::Resource;
 use pacor_core::utils::fs::{copy_dir, ensure_directory_exists, package_relative_path};
 
 use crate::icon::{Icon, install_icons_to_hicolor_dir};
@@ -49,7 +50,8 @@ pub(super) struct DataContext<'a> {
     pub(super) package_name: &'a str,
     /// Directory produced by `flutter build linux` (contains the executable,
     /// `lib/` and `data/`).
-    pub(super) flutter_build_path: &'a Path,
+    pub(super) bundle_root: &'a Path,
+    pub(super) resources: &'a [Resource],
     pub(super) desktop: &'a FreeDesktop,
     pub(super) icons: &'a BTreeMap<u32, Icon>,
     /// Extra `source -> target` file mappings from the configuration.
@@ -67,6 +69,7 @@ pub(super) fn assemble_data_root(
     install_executable(&data_root, context)?;
     install_shared_libraries(&data_root, context)?;
     install_application_data(&data_root, context)?;
+    install_resources(&data_root, context)?;
     install_desktop_entry(&data_root, context)?;
     install_icons(&data_root, context)?;
     install_extra_files(&data_root, context)?;
@@ -81,7 +84,7 @@ fn install_executable(data_root: &Path, context: &DataContext<'_>) -> Result<()>
     let target_dir = data_root.join("usr/bin");
     ensure_directory_exists(&target_dir)?;
 
-    let source = context.flutter_build_path.join(context.executable_name);
+    let source = context.bundle_root.join(context.executable_name);
     let target = target_dir.join(context.executable_name);
     if !source.exists() {
         return Err(anyhow::anyhow!(
@@ -97,7 +100,7 @@ fn install_executable(data_root: &Path, context: &DataContext<'_>) -> Result<()>
 
 /// Copy bundled shared libraries into `usr/lib/<package>`.
 fn install_shared_libraries(data_root: &Path, context: &DataContext<'_>) -> Result<()> {
-    let source = context.flutter_build_path.join("lib");
+    let source = context.bundle_root.join("lib");
     if !source.exists() {
         debug!(path = %source.display(), "No bundled libraries to install");
         return Ok(());
@@ -116,7 +119,7 @@ fn install_shared_libraries(data_root: &Path, context: &DataContext<'_>) -> Resu
 
 /// Copy Flutter application assets into `usr/share/<package>`.
 fn install_application_data(data_root: &Path, context: &DataContext<'_>) -> Result<()> {
-    let source = context.flutter_build_path.join("data");
+    let source = context.bundle_root.join("data");
     if !source.exists() {
         debug!(path = %source.display(), "No application data to install");
         return Ok(());
@@ -131,6 +134,15 @@ fn install_application_data(data_root: &Path, context: &DataContext<'_>) -> Resu
 
     debug!(source = %source.display(), target = %target.display(), "Application data installed");
     Ok(())
+}
+
+/// Place configured resources under the shared application resource root.
+fn install_resources(data_root: &Path, context: &DataContext<'_>) -> Result<()> {
+    let root = data_root
+        .join("usr")
+        .join(USR_DATA_SUBDIR)
+        .join(context.executable_name);
+    pacor_core::core::source::install_resources(context.resources, &root)
 }
 
 /// Write the desktop entry into `usr/share/applications`.
@@ -258,7 +270,8 @@ mod tests {
             app_config: &app_config,
             executable_name: "demo",
             package_name: "demo",
-            flutter_build_path: &build_dir,
+            bundle_root: &build_dir,
+            resources: &[],
             desktop: &desktop,
             icons: &icons,
             extra_files: &extra,
@@ -281,6 +294,41 @@ mod tests {
     }
 
     #[test]
+    fn configured_resources_land_under_usr_share_with_their_destinations() {
+        let temp = TempDir::new().unwrap();
+        let build_dir = temp.path().join("build");
+        flutter_build(&build_dir, "demo");
+        let resource = temp.path().join("source-assets");
+        fs::create_dir_all(resource.join("nested")).unwrap();
+        fs::write(resource.join("nested/icon.png"), "icon").unwrap();
+        let resources = vec![Resource::new(resource, PathBuf::from("assets"))];
+
+        let app_config = app_config();
+        let desktop = FreeDesktop::default();
+        let icons = BTreeMap::new();
+        let extra = HashMap::new();
+        let context = DataContext {
+            app_config: &app_config,
+            executable_name: "demo",
+            package_name: "demo",
+            bundle_root: &build_dir,
+            resources: &resources,
+            desktop: &desktop,
+            icons: &icons,
+            extra_files: &extra,
+        };
+
+        let staging = temp.path().join("staging");
+        ensure_directory_exists(&staging).unwrap();
+        let data_root = assemble_data_root(&staging, &context).unwrap();
+        assert!(
+            data_root
+                .join("usr/share/demo/assets/nested/icon.png")
+                .is_file()
+        );
+    }
+
+    #[test]
     fn underscores_stay_in_the_bundle_directories_but_not_in_the_package_name() {
         // Flutter project names may contain underscores, and the build templates
         // keep them for `BINARY_NAME`. The bundle paths must follow suit, or the
@@ -298,7 +346,8 @@ mod tests {
             app_config: &app_config,
             executable_name: "my_app",
             package_name: "my-app",
-            flutter_build_path: &build_dir,
+            bundle_root: &build_dir,
+            resources: &[],
             desktop: &desktop,
             icons: &icons,
             extra_files: &extra,
@@ -342,7 +391,8 @@ mod tests {
             app_config: &app_config,
             executable_name: "demo",
             package_name: "demo",
-            flutter_build_path: &build_dir,
+            bundle_root: &build_dir,
+            resources: &[],
             desktop: &desktop,
             icons: &icons,
             extra_files: &extra,
@@ -377,7 +427,8 @@ mod tests {
             app_config: &app_config,
             executable_name: "demo",
             package_name: "demo",
-            flutter_build_path: &build_dir,
+            bundle_root: &build_dir,
+            resources: &[],
             desktop: &desktop,
             icons: &icons,
             extra_files: &extra,
@@ -410,7 +461,8 @@ mod tests {
             app_config: &app_config,
             executable_name: "demo",
             package_name: "demo",
-            flutter_build_path: &build_dir,
+            bundle_root: &build_dir,
+            resources: &[],
             desktop: &desktop,
             icons: &icons,
             extra_files: &extra,

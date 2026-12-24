@@ -18,7 +18,7 @@ directory wholesale.
 
 ### PACOR_BUILD_MODE
 
-**Purpose**: override `[build] flutter_build_mode`.
+**Purpose**: override `[build] mode`.
 
 **Format**: `release`, `debug` or `profile`.
 
