@@ -5,9 +5,11 @@ use std::path::Path;
 use anyhow::Result;
 
 use pacor_core::{
-    config::FlutterBuildMode,
-    utils::command::{CommandOutputMode, execute_flutter_build_command, macros::command_args},
+    config::BuildMode,
+    utils::command::{CommandOutputMode, macros::command_args},
 };
+
+use crate::commands::execute_flutter_build_command;
 
 /// Build the Flutter macOS application in `mode`.
 ///
@@ -17,7 +19,7 @@ use pacor_core::{
 /// builds cannot be obfuscated, because obfuscation needs an AOT build.
 pub fn build_flutter_app(
     project_root: &Path,
-    mode: FlutterBuildMode,
+    mode: BuildMode,
     command_output_mode: &CommandOutputMode,
 ) -> Result<()> {
     info!("Building Flutter macOS application ({mode})");

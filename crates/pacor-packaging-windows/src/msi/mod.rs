@@ -29,7 +29,7 @@ use anyhow::Result;
 
 use pacor_core::{
     config::{AppConfig, WindowsConfig},
-    core::{arch::Arch, project::FlutterProject},
+    core::{arch::Arch, source::ProjectInfo},
     error::{BuildError, PlatformError},
     packaging::{artifact_name, create_artifact_with_checksum},
     platforms::BuildArtifact,
@@ -50,7 +50,7 @@ const SUPPRESSED_ICE: &[&str] = &["ICE60", "ICE61"];
 pub(super) struct MsiBuilder<'a> {
     app_config: &'a AppConfig,
     windows_config: &'a WindowsConfig,
-    flutter_project: &'a FlutterProject,
+    flutter_project: &'a ProjectInfo,
 
     /// Architecture the payload was built for; part of the artifact name.
     arch: &'a Arch,
@@ -92,7 +92,7 @@ impl<'a> MsiBuilder<'a> {
     pub(super) fn new(
         app_config: &'a AppConfig,
         windows_config: &'a WindowsConfig,
-        flutter_project: &'a FlutterProject,
+        flutter_project: &'a ProjectInfo,
         arch: &'a Arch,
         wix_dir: &'a Path,
         icon_path: &'a Path,

@@ -6,24 +6,28 @@ workflow, a script, or an existing commit — it is not a generic style guide.
 
 ## What this is
 
-`pacor` is a cross-platform packaging tool for Flutter applications (a CLI). It takes a
-Flutter project plus a `pacor.toml` and produces releasable artifacts for Linux
-(AppImage/deb), macOS (app/dmg), Windows (NSIS/MSI and a portable ZIP) and Android
-(APK/AAB).
+`pacor` is a cross-platform packaging tool for Flutter applications and Cargo desktop
+applications (a CLI). It takes a project plus a `pacor.toml` and produces releasable
+artifacts for Linux (AppImage/deb), macOS (app/dmg), Windows (NSIS/MSI and a portable
+ZIP) and Android (APK/AAB). The Cargo source covers plain `cargo build` desktop
+applications (iced, egui/eframe, Slint, gpui, ...); it does not cover Android, Tauri
+or other framework-owned bundlers.
 
-The workspace holds seven crates (edition 2024, `rust-version = "1.99"`, `resolver = 3`):
+The workspace holds nine crates (edition 2024, `rust-version = "1.99"`, `resolver = 3`):
 
 | Crate | Responsibility |
 | --- | --- |
 | `pacor-cli` | argument parsing, command dispatch, user-facing output |
 | `pacor-core` | configuration schema, domain model, error types, toolchain downloads, shared utilities |
-| `pacor-packaging` | the registry that maps `--target` to a `BundleBuilder`, plus `--format` handling |
-| `pacor-packaging-{linux,macos,windows,android}` | per-platform build and packaging |
+| `pacor-source-{flutter,cargo}` | project kind: metadata, build command/output, cleanup |
+| `pacor-packaging` | the registry that maps `--target` to a `TargetPackager` and composes project sources with target packagers, plus `--format` handling |
+| `pacor-packaging-{linux,macos,windows,android}` | per-platform packaging from a `BuiltApp` |
 
-Dependencies point one way: backends → `core`, `pacor-cli` → `pacor-packaging` → backends.
-`core` deliberately knows nothing about any concrete package format, so **the configuration
-for every platform parses on any host** — that is also what lets CI cross-check the Windows
-and macOS backends from Linux.
+Dependencies point one way: source and platform crates → `core`, `pacor-cli` →
+`pacor-packaging` → source and platform crates. A target packager never depends on a
+source crate. `core` deliberately knows nothing about any concrete package format, so
+**the configuration for every platform parses on any host** — that is also what lets CI
+cross-check the Windows and macOS backends from Linux.
 
 ## Environment and the checks that must be green
 
@@ -85,17 +89,20 @@ Some of these are not ceremony:
   crate rather than leaking them into the CLI.
 - Comments and identifiers are English. A comment explains **why**, not what the next line
   does.
-- Platform-specific behaviour lives in the backend crate; `pacor-cli` contains no platform
-  branches.
-- Adding a platform means implementing `BundleBuilder` **and** extending
+- Platform packaging behaviour lives in the backend crate; `pacor-cli` contains no
+  platform branches. Flutter-specific build behaviour lives in `pacor-source-flutter`.
+- Adding a platform means implementing `TargetPackager` **and** extending
   `crates/pacor-packaging/src/lib.rs` (`packager_for`, `apply_format_overrides`) with its
-  tests, plus `Platform` in `core`.
+  tests, plus `Platform` in `core`. Adding a project source means implementing
+  `ProjectSource` in a new `pacor-source-*` crate and adding it to `source_for`;
+  target packagers do not change.
 
 ## Tests
 
 - Unit tests live at the bottom of the file in `#[cfg(test)] mod tests`; cross-module and
-  end-to-end tests live in `crates/<crate>/tests/*.rs` (currently only
-  `pacor-packaging-android/tests/android_smoke.rs`).
+  end-to-end tests live in `crates/<crate>/tests/*.rs` (for example
+  `pacor-packaging-android/tests/android_smoke.rs` and
+  `pacor-source-cargo/tests/cargo_source.rs`).
 - A test name should read as its assertion:
   `the_windows_version_is_always_four_numeric_components`,
   `sizes_are_rendered_in_binary_units`. No `test_` prefix is needed (existing ones may stay).

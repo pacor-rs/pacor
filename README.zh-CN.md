@@ -9,10 +9,9 @@
 
 # Pacor
 
-用于 Flutter 应用程序的跨平台打包工具。
+用于 Flutter 应用程序与 Cargo 桌面应用程序的跨平台打包工具。
 
-Pacor 读取**一份 `pacor.toml`**（描述所有支持的平台），并把你选择的平台的
-Flutter 构建产物打包成安装包：
+Pacor 读取**一份 `pacor.toml`**（描述所有支持的平台），并把你选择的平台的构建产物打包成安装包：
 
 | 目标平台  | 产物                                                         | 状态        |
 | --------- | ------------------------------------------------------------ | ----------- |
@@ -26,7 +25,9 @@ Flutter 构建产物打包成安装包：
 
 ## 适用范围
 
-Pacor 执行 `flutter build`，并接管它之后的所有步骤，包括这些步骤的先后顺序：
+Pacor 执行项目构建（Flutter 用 `flutter build`，Cargo 桌面项目用 `cargo build`），
+并接管它之后的所有步骤，包括这些步骤的先后顺序。
+[Cargo 桌面项目](docs/CARGO.zh-CN.md) 说明了第二种来源。
 
 - **一份 `pacor.toml`，在任意宿主上都有效。** 所有平台配置段在任意宿主上都会解析，
   所有后端在任意宿主上都会编译，因此只涉及 Windows 的改动在 Linux 上也能被类型检查，
@@ -43,6 +44,7 @@ Pacor 执行 `flutter build`，并接管它之后的所有步骤，包括这些�
 
 - **iOS**：不支持；IPA 与商店上传可用 [`fastforge`](https://pub.dev/packages/fastforge)。
 - **发布**：Play、App Store、Release 页面交给 CI。
+- **Tauri 等自带打包流程的框架**：它们需要自己的来源适配器，见 [docs/CARGO.md](docs/CARGO.zh-CN.md)。
 - **RPM**，以及状态表中标为「尚未实现」的格式。
 - **交叉构建安装包**：pacor 调用目标平台自己的工具链，Windows 安装包在 Windows 上构建。
   如果 CI 只需要打包，一个 workflow 可能就足够了。
@@ -60,7 +62,7 @@ cargo build --release
 ## 快速开始
 
 ```bash
-# 1. 在 Flutter 项目根目录生成带注释的 pacor.toml
+# 1. 在项目根目录生成带注释的 pacor.toml
 pacor init
 
 # 2. 编辑 pacor.toml（应用信息、输出目录、各平台选项）
@@ -104,14 +106,18 @@ Linux、Windows 通用；只有 `--target` 选中的段会被使用。各平台�
 
 ## 配置
 
-`pacor.toml` 位于 Flutter 项目根目录，`pacor build`、`pacor clean`、`pacor check`
+`pacor.toml` 位于项目根目录，`pacor build`、`pacor clean`、`pacor check`
 与 `pacor config` 都会读取它。文件缺失时，配置加载会报错并给出期望的路径，
 同时提示可用 `pacor init` 生成；pacor 不认识的键同样是错误——写错一个键会直接加载失败，
 而不是静默退回默认值。执行 `pacor init` 可生成完整注释模板，或查看参考模板
 [`crates/pacor-core/src/config/template.toml`](crates/pacor-core/src/config/template.toml)。
+各平台的图标路径与 Linux 的 hicolor 目录结构见 [docs/ICONS.md](docs/ICONS.md)。
 精简示例：
 
 ```toml
+[project]
+kind = "auto"
+
 [app]
 default_locale = "en-US"
 url = "https://example.com"
@@ -122,7 +128,7 @@ display_name = "My App"
 publisher = "My Company"
 
 [build]
-flutter_build_mode = "release"
+mode = "release"
 output_dir = "dist"
 
 [platforms.linux]
@@ -144,8 +150,9 @@ formats = ["apk"]                                  # 上架 Play 用 ["apk", "aa
 # keystore_file = "android/app/upload-keystore.jks"  # 还需 key_alias 与两个口令
 ```
 
-`flutter_build_mode` 决定 Windows、macOS、Linux 后端的 Flutter 构建模式，以及读取产物的
-目录（例如 `build/windows/x64/runner/Debug`）；Android 目前始终构建 release APK。
+`mode` 决定构建模式。Flutter 使用自己的 release/debug/profile 模式与对应的产物目录
+（例如 `build/windows/x64/runner/Debug`）；Cargo 项目接受 release 与 debug。Android 目前
+始终构建 release APK。
 
 密钥优先从环境变量读取，且不会被写回配置文件：
 `PACOR_WINDOWS_CERT_PASSWORD`、`PACOR_ANDROID_KEYSTORE_PASSWORD`、
@@ -242,8 +249,10 @@ Pacor 采用 Cargo workspace，每个 crate 职责单一：
 
 ```
 crates/
-├── pacor-core/                 # 配置 schema、领域模型、共享工具
-├── pacor-packaging/            # 目标注册表（`packager_for`）
+├── pacor-core/                 # 配置 schema、来源契约、共享工具
+├── pacor-source-flutter/       # Flutter 元数据、flutter build、Linux 模板替换
+├── pacor-source-cargo/         # Cargo 元数据/构建、可执行文件与资源
+├── pacor-packaging/            # 来源解析、注册表、构建管线
 ├── pacor-packaging-linux/      # AppImage、DEB、图标、desktop 入口
 ├── pacor-packaging-macos/      # DMG、plist、本地化、签名、公证
 ├── pacor-packaging-windows/    # NSIS、MSI、便携 ZIP、signtool 签名
@@ -251,11 +260,9 @@ crates/
 └── pacor-cli/                  # clap 参数、分发、输出、二进制 `pacor`
 ```
 
-依赖方向单向：`pacor-core` ← `pacor-packaging-*` ← `pacor-packaging` ← `pacor-cli`。
-
-Windows 后端内部：`nsis/` 负责安装包（工具链解析、模板准备、脚本渲染），`signing.rs` 负责
-Authenticode 签名，`flutter.rs` 负责 `flutter build` 调用，`runner.rs` 负责从生成的 runner
-工程中读取可执行文件名与版权信息。
+依赖方向单向：`pacor-core` ← 来源与平台 crate ← `pacor-packaging` ← `pacor-cli`。
+平台 packager 不依赖任何来源 crate；Flutter 专属代码（包括 Linux runner 模板处理和
+Windows runner 元数据）现在位于 `pacor-source-flutter`。
 
 ### 构建模板
 
@@ -264,7 +271,7 @@ Authenticode 签名，`flutter.rs` 负责 `flutter build` 调用，`runner.rs` �
 `pacor-core/src/tools.rs` 固定了本次构建所针对的标签，每个后端都从它推导下载 URL。
 
 这样模板与渲染它们的代码始终同步——模板的改动到不了不理解它的 pacor 构建。标签同时也是
-每个缓存路径的一部分（`<tools>/deb/1.1`、`<tools>/icons/1.1` 等），所以只要提升标签就能让
+每个缓存路径的一部分（`<tools>/deb/1.2`、`<tools>/icons/1.2` 等），所以只要提升标签就能让
 陈旧副本失效；标签内容不可变，因此不需要其它机制。
 
 标签采用 GNU 风格版本号（`MAJOR.MINOR`，可选带补丁号），而不是带 `v` 前缀的形式：
@@ -280,6 +287,9 @@ Authenticode 签名，`flutter.rs` 负责 `flutter build` 调用，`runner.rs` �
 响亮的。
 
 ## 开发
+
+把项目构建步骤与平台打包解耦、加入 Cargo 桌面应用（iced 等纯 Cargo 构建的 GUI）的
+[项目来源实施计划](docs/PROJECT_SOURCES.zh-CN.md) 描述了后续工作。
 
 ```bash
 cargo fmt --all -- --check

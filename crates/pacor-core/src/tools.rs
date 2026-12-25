@@ -28,16 +28,30 @@ pub const TOOLS_REPOSITORY: &str = "pacor-rs/tools";
 /// level) without a `v` prefix: a backward-compatible template addition is a
 /// minor bump, an incompatible one a major bump. `v1` predates that convention
 /// and holds the tree that `1.0` would name; `1.1` adds the WiX templates the
-/// MSI backend renders.
+/// MSI backend renders; `1.2` flattens the NSIS Start Menu shortcut.
 ///
 /// See <https://github.com/pacor-rs/tools> for the released tags.
-pub const TEMPLATE_REF: &str = "1.1";
+pub const TEMPLATE_REF: &str = "1.2";
 
 /// Raw URL of `path` inside the pinned tag, e.g. `linux/deb/template.cc`.
 ///
 /// `path` is relative to the repository root and uses `/` separators.
 pub fn template_url(path: &str) -> String {
     format!("https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/refs/tags/{TEMPLATE_REF}/{path}")
+}
+
+/// URL of the macOS default icon, used when no platform icon is configured.
+///
+/// This asset is currently served from the tools repository's main branch.
+/// The download still lands in a cache keyed by [`TEMPLATE_REF`], so bumping
+/// the template tag is what refreshes a cached copy.
+pub fn macos_default_icon_url() -> String {
+    format!("https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/refs/heads/main/macos/app.icns")
+}
+
+/// URL of the Windows default icon, used when no platform icon is configured.
+pub fn windows_default_icon_url() -> String {
+    format!("https://raw.githubusercontent.com/{TOOLS_REPOSITORY}/refs/heads/main/windows/app.ico")
 }
 
 /// Root of pacor's cache of downloaded tools and templates.
@@ -67,6 +81,22 @@ pub fn platform_cache_dir(platform: Platform) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_default_macos_icon_url_uses_the_tools_main_branch_path() {
+        assert_eq!(
+            macos_default_icon_url(),
+            "https://raw.githubusercontent.com/pacor-rs/tools/refs/heads/main/macos/app.icns"
+        );
+    }
+
+    #[test]
+    fn the_default_windows_icon_url_uses_the_tools_main_branch_path() {
+        assert_eq!(
+            windows_default_icon_url(),
+            "https://raw.githubusercontent.com/pacor-rs/tools/refs/heads/main/windows/app.ico"
+        );
+    }
 
     #[test]
     fn urls_are_pinned_to_the_tag_and_never_a_branch() {

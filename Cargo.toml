@@ -8,6 +8,8 @@ members = [
   "crates/pacor-packaging-linux",
   "crates/pacor-packaging-macos",
   "crates/pacor-packaging-windows",
+  "crates/pacor-source-flutter",
+  "crates/pacor-source-cargo",
 ]
 
 [workspace.package]
@@ -15,7 +17,7 @@ version = "0.1.0-alpha.2"
 authors = ["thep0y"]
 edition = "2024"
 rust-version = "1.99"
-description = "Cross-platform packaging tool for Flutter applications."
+description = "Cross-platform packaging tool for Flutter and Cargo desktop applications."
 repository = "https://github.com/pacor-rs/pacor"
 license = "MIT"
 
@@ -25,7 +27,7 @@ anyhow = "1"
 thiserror = { version = "2", default-features = false }
 
 # Serialization / configuration
-serde = { version = "1", default-features = false, features = ["derive"] }
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 serde_yaml = { version = "0", default-features = false }
 toml = {
@@ -103,6 +105,8 @@ pacor-packaging-android = { path = "crates/pacor-packaging-android" }
 pacor-packaging-linux = { path = "crates/pacor-packaging-linux" }
 pacor-packaging-macos = { path = "crates/pacor-packaging-macos" }
 pacor-packaging-windows = { path = "crates/pacor-packaging-windows" }
+pacor-source-flutter = { path = "crates/pacor-source-flutter" }
+pacor-source-cargo = { path = "crates/pacor-source-cargo" }
 
 [profile.release]
 opt-level = "z"  # z level is the smallest

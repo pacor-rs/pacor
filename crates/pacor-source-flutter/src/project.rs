@@ -1,15 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    config::FlutterBuildMode,
+use pacor_core::{
+    config::BuildMode,
     core::arch::Arch,
-    error::{ConfigurationError, ProjectError, ValidationError},
+    error::{ConfigurationError, ValidationError},
     platforms::Platform,
-    utils::command::CommandOutputMode,
-    utils::command::{execute_command, flutter_executable},
 };
 
 /// Flutter project information (read from pubspec.yaml)
@@ -46,38 +44,12 @@ impl FlutterProject {
 
     /// Get the Flutter build path for a release build.
     ///
-    /// Shorthand for [`Self::get_flutter_build_path_for_mode`] with
-    /// [`FlutterBuildMode::Release`], for backends that only ever build release.
-    pub fn get_flutter_build_path(
-        &self,
-        project_root: &Path,
-        platform: Platform,
-        arch: &Arch,
-    ) -> PathBuf {
-        self.get_flutter_build_path_for_mode(
-            project_root,
-            platform,
-            arch,
-            FlutterBuildMode::Release,
-        )
-    }
-
     /// Directory Flutter writes Android APKs to.
-    ///
-    /// APKs land in a single directory because the ABI and the build mode are
-    /// part of the file name, so this needs neither [`Arch`] nor a build mode.
-    /// Keeping it free of the host architecture is what lets an Android build
-    /// run on any host pacor itself supports.
     pub fn android_build_path(project_root: &Path) -> PathBuf {
         project_root.join("build/app/outputs/flutter-apk")
     }
 
     /// Directory Flutter writes Android App Bundles to.
-    ///
-    /// Unlike APKs, the bundle lives in a mode-named subdirectory
-    /// (`bundle/release/`), and with a product flavor in
-    /// `bundle/<flavor><Mode>/`; see [`crate`]-level notes in the Android
-    /// backend's `bundle` module for the lookup rules.
     pub fn android_bundle_path(project_root: &Path) -> PathBuf {
         project_root.join("build/app/outputs/bundle")
     }
@@ -92,7 +64,7 @@ impl FlutterProject {
         project_root: &Path,
         platform: Platform,
         arch: &Arch,
-        mode: FlutterBuildMode,
+        mode: BuildMode,
     ) -> PathBuf {
         match platform {
             Platform::Android => Self::android_build_path(project_root),
@@ -129,43 +101,6 @@ impl FlutterProject {
     }
 }
 
-/// Find the project root directory (the one containing pubspec.yaml)
-pub fn find_flutter_project_root() -> Result<PathBuf> {
-    let start_dir = std::env::current_dir().context("Failed to get current directory")?;
-
-    let mut current = Some(start_dir.as_path());
-    while let Some(dir) = current {
-        if dir.join("pubspec.yaml").exists() {
-            return Ok(dir.to_path_buf());
-        }
-        current = dir.parent();
-    }
-
-    Err(ProjectError::RootNotFound.into())
-}
-
-/// Validate project environment
-pub fn validate_project_environment() -> Result<(), ProjectError> {
-    // Check if Flutter is installed
-    if !is_flutter_installed() {
-        return Err(ProjectError::FlutterNotInstalled);
-    }
-
-    Ok(())
-}
-
-/// Check if Flutter is installed
-fn is_flutter_installed() -> bool {
-    execute_command(
-        flutter_executable(),
-        &["--version"],
-        None,
-        None::<&[(&str, &str)]>,
-        &CommandOutputMode::default(),
-    )
-    .is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,7 +114,12 @@ mod tests {
         let root = Path::new("/project");
 
         assert_eq!(
-            project().get_flutter_build_path(root, Platform::Windows, &Arch::X64),
+            project().get_flutter_build_path_for_mode(
+                root,
+                Platform::Windows,
+                &Arch::X64,
+                BuildMode::Release
+            ),
             Path::new("/project/build/windows/x64/runner/Release")
         );
         assert_eq!(
@@ -187,7 +127,7 @@ mod tests {
                 root,
                 Platform::Windows,
                 &Arch::ARM64,
-                FlutterBuildMode::Debug
+                BuildMode::Debug
             ),
             Path::new("/project/build/windows/arm64/runner/Debug")
         );
@@ -198,11 +138,21 @@ mod tests {
         let root = Path::new("/project");
 
         assert_eq!(
-            project().get_flutter_build_path(root, Platform::Linux, &Arch::X64),
+            project().get_flutter_build_path_for_mode(
+                root,
+                Platform::Linux,
+                &Arch::X64,
+                BuildMode::Release
+            ),
             Path::new("/project/build/linux/x64/release/bundle")
         );
         assert_eq!(
-            project().get_flutter_build_path(root, Platform::MacOS, &Arch::ARM64),
+            project().get_flutter_build_path_for_mode(
+                root,
+                Platform::MacOS,
+                &Arch::ARM64,
+                BuildMode::Release
+            ),
             Path::new("/project/build/macos/Build/Products/Release")
         );
         assert_eq!(
@@ -210,7 +160,7 @@ mod tests {
                 root,
                 Platform::MacOS,
                 &Arch::ARM64,
-                FlutterBuildMode::Profile
+                BuildMode::Profile
             ),
             Path::new("/project/build/macos/Build/Products/Profile")
         );
@@ -231,11 +181,7 @@ mod tests {
             "the App Bundle directory holds one mode/flavor subdirectory each"
         );
 
-        for mode in [
-            FlutterBuildMode::Release,
-            FlutterBuildMode::Debug,
-            FlutterBuildMode::Profile,
-        ] {
+        for mode in [BuildMode::Release, BuildMode::Debug, BuildMode::Profile] {
             assert_eq!(
                 project().get_flutter_build_path_for_mode(
                     root,

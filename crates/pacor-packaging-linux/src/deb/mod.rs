@@ -25,7 +25,6 @@ mod archive;
 mod control;
 mod data;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -33,67 +32,18 @@ use anyhow::Result;
 use pacor_core::config::{AppConfig, DebianConfig};
 use pacor_core::core::arch::Arch;
 use pacor_core::core::freedesktop::FreeDesktop;
+use pacor_core::core::source::Resource;
 use pacor_core::utils::fs::{clean_dir, ensure_directory_exists};
 
-use crate::icon::Icon;
-use crate::project_templates::{ProjectTemplate, TemplateApplier, TemplateSwap, TemplateVariables};
-
-/// Values baked into the Debian build templates.
-///
-/// The bundle keeps its directory name — the Flutter project name, which the
-/// templates also use as `BINARY_NAME` — so the runner finds its own
-/// `libapp.so`, assets and ICU data. Only `Package:` and the documentation
-/// directory are hyphenated, because that is all `dpkg` requires.
-fn template_variables(app_config: &AppConfig, executable_name: &str) -> TemplateVariables {
-    TemplateVariables {
-        executable_name: executable_name.to_string(),
-        lib_dir: format!("{}/{executable_name}", data::USR_LIB_SUBDIR),
-        data_dir: format!("{}/{executable_name}", data::USR_DATA_SUBDIR),
-        application_id: application_id(app_config, executable_name),
-    }
-}
-
-/// Reverse-DNS GTK application id, e.g. `com.example.demo`.
-///
-/// Reuses the macOS bundle identifier when it is configured so that both
-/// platforms identify the application identically; otherwise it is derived from
-/// the publisher's domain, falling back to the executable name.
-fn application_id(app_config: &AppConfig, executable_name: &str) -> String {
-    let normalized = executable_name.replace('_', "-");
-
-    let domain = app_config
-        .url()
-        .split("://")
-        .nth(1)
-        .unwrap_or(app_config.url())
-        .split('/')
-        .next()
-        .unwrap_or_default()
-        .trim_start_matches("www.");
-
-    let mut parts: Vec<String> = domain
-        .split('.')
-        .filter(|part| !part.is_empty())
-        .map(|part| part.to_ascii_lowercase())
-        .collect();
-    parts.reverse();
-
-    if parts.is_empty() {
-        return format!("com.example.{normalized}");
-    }
-
-    parts.push(normalized);
-    parts.join(".")
-}
+use crate::icon::IconSet;
 
 /// Everything required to build a `.deb`.
 pub struct DebianPackageBuildConfig<'a> {
     pub app_config: &'a AppConfig,
     pub app_executable_name: &'a str,
-    pub additional_icons: &'a BTreeMap<u32, Icon>,
-    pub flutter_build_path: &'a Path,
-    pub project_root: &'a Path,
-    pub tools_directory: &'a Path,
+    pub additional_icons: &'a IconSet,
+    pub bundle_root: &'a Path,
+    pub resources: &'a [Resource],
     pub output_directory: &'a Path,
     pub desktop: &'a FreeDesktop,
     pub target_architecture: &'a Arch,
@@ -124,37 +74,6 @@ impl<'a> DebianPackageBuilder<'a> {
         self.config.app_executable_name.replace('_', "-")
     }
 
-    /// Replace the project's Linux templates with rendered upstream versions.
-    ///
-    /// The returned guard keeps the project files replaced until it is dropped;
-    /// it restores them even if the build fails.
-    pub fn apply_templates(&self) -> Result<TemplateSwap> {
-        info!("Applying Debian build templates");
-
-        let applier = TemplateApplier::new(
-            self.config.tools_directory,
-            "deb",
-            template_variables(self.config.app_config, self.config.app_executable_name),
-        )?;
-
-        TemplateSwap::apply(
-            applier,
-            &[
-                ProjectTemplate {
-                    remote_filename: "my_application_template.cc".to_string(),
-                    local_file_path: self
-                        .config
-                        .project_root
-                        .join("linux/runner/my_application.cc"),
-                },
-                ProjectTemplate {
-                    remote_filename: "CMakeLists_template.txt".to_string(),
-                    local_file_path: self.config.project_root.join("linux/CMakeLists.txt"),
-                },
-            ],
-        )
-    }
-
     /// Build the `.deb` and return its path.
     pub fn build_package(&self) -> Result<PathBuf> {
         let package_name = self.package_name();
@@ -178,7 +97,8 @@ impl<'a> DebianPackageBuilder<'a> {
                 app_config: self.config.app_config,
                 executable_name: self.config.app_executable_name,
                 package_name: &package_name,
-                flutter_build_path: self.config.flutter_build_path,
+                bundle_root: self.config.bundle_root,
+                resources: self.config.resources,
                 desktop: self.config.desktop,
                 icons: self.config.additional_icons,
                 extra_files: self.config.debian_package_config.files(),
@@ -216,71 +136,5 @@ impl<'a> DebianPackageBuilder<'a> {
 
         info!(path = %output_path.display(), "Debian package built successfully");
         Ok(output_path)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pacor_core::config::AppMetadata;
-    use pacor_core::i18n::Locale;
-    use std::collections::{HashMap, HashSet};
-
-    fn app_config(url: &str) -> AppConfig {
-        AppConfig {
-            default_locale: Locale::EnUs,
-            i18n: HashMap::from([(
-                Locale::EnUs,
-                AppMetadata::new(Some("Demo"), Some("Demo"), None, "Publisher", None),
-            )]),
-            authors: Some(HashSet::new()),
-            url: url.to_string(),
-        }
-    }
-
-    #[test]
-    fn template_variables_match_the_installed_layout() {
-        let config = app_config("https://example.com");
-        let variables = template_variables(&config, "my_app");
-
-        assert_eq!(variables.executable_name, "my_app");
-        // Must equal where `data.rs` puts the bundle: usr/<dir>/<executable>.
-        assert_eq!(variables.lib_dir, "lib/my_app");
-        assert_eq!(variables.data_dir, "share/my_app");
-    }
-
-    #[test]
-    fn the_package_name_is_hyphenated_but_the_paths_are_not() {
-        let config = app_config("https://example.com");
-        let variables = template_variables(&config, "my_app");
-
-        // `Package:` and the doc directory use the hyphenated form...
-        assert_eq!("my_app".replace('_', "-"), "my-app");
-        // ...but the bundle directories keep the name the Flutter build used, or
-        // the runner cannot find its own library and assets.
-        assert_eq!(variables.lib_dir, "lib/my_app");
-        assert_eq!(variables.data_dir, "share/my_app");
-    }
-
-    #[test]
-    fn application_id_is_derived_from_the_publisher_domain() {
-        let config = app_config("https://example.com");
-        assert_eq!(application_id(&config, "demo"), "com.example.demo");
-
-        let config = app_config("https://www.pacor-rs.org/app");
-        assert_eq!(application_id(&config, "demo"), "org.pacor-rs.demo");
-
-        let config = app_config("https://tools.example.co.uk");
-        assert_eq!(application_id(&config, "demo"), "uk.co.example.tools.demo");
-    }
-
-    #[test]
-    fn application_id_survives_a_missing_or_odd_url() {
-        // No host to derive from -> a valid id is still produced.
-        let config = app_config("");
-        assert_eq!(application_id(&config, "demo"), "com.example.demo");
-
-        let config = app_config("https://example.com");
-        assert_eq!(application_id(&config, "my_app"), "com.example.my-app");
     }
 }

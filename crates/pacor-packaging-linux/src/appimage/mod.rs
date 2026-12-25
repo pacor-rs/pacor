@@ -12,41 +12,25 @@ mod appdir;
 mod output;
 mod tool;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
 use pacor_core::core::arch::Arch;
 use pacor_core::core::freedesktop::FreeDesktop;
+use pacor_core::core::source::Resource;
 use pacor_core::utils::command::CommandOutputMode;
 
-use crate::icon::Icon;
-use crate::project_templates::{ProjectTemplate, TemplateApplier, TemplateSwap, TemplateVariables};
-
-/// Values baked into the AppImage build template.
-///
-/// The AppDir copies the Flutter bundle as-is into `usr/`, so the paths are the
-/// bundle's own (`lib`, `data`) rather than the Debian ones.
-fn template_variables(executable_name: &str) -> TemplateVariables {
-    TemplateVariables {
-        executable_name: executable_name.to_string(),
-        lib_dir: appdir::USR_LIB_SUBDIR.to_string(),
-        data_dir: appdir::USR_DATA_SUBDIR.to_string(),
-        // The AppImage does not ship the DEB CMake template, but keep the field
-        // meaningful rather than inventing a second variable type.
-        application_id: format!("com.example.{executable_name}"),
-    }
-}
+use crate::icon::{Icon, IconSet};
 
 /// Everything required to build an AppImage.
 pub struct AppImageBuildConfig<'a> {
     pub app_display_name: &'a str,
     pub app_executable_name: &'a str,
     pub primary_icon: &'a Icon,
-    pub additional_icons: &'a BTreeMap<u32, Icon>,
-    pub flutter_build_path: &'a Path,
-    pub project_root: &'a Path,
+    pub additional_icons: &'a IconSet,
+    pub bundle_root: &'a Path,
+    pub resources: &'a [Resource],
     pub tools_directory: &'a Path,
     pub output_directory: &'a Path,
     pub desktop: &'a FreeDesktop,
@@ -69,31 +53,6 @@ impl<'a> AppImageBuilder<'a> {
         Self { config }
     }
 
-    /// Replace the project's Linux templates with rendered upstream versions.
-    ///
-    /// The returned guard keeps the project files replaced until it is dropped;
-    /// it restores them even if the build fails.
-    pub fn apply_templates(&self) -> Result<TemplateSwap> {
-        info!("Applying AppImage build templates");
-
-        let applier = TemplateApplier::new(
-            self.config.tools_directory,
-            "appimage",
-            template_variables(self.config.app_executable_name),
-        )?;
-
-        TemplateSwap::apply(
-            applier,
-            &[ProjectTemplate {
-                remote_filename: "my_application_template.cc".to_string(),
-                local_file_path: self
-                    .config
-                    .project_root
-                    .join("linux/runner/my_application.cc"),
-            }],
-        )
-    }
-
     /// Build the AppImage and return the path to the final artifact.
     pub fn build_appimage(&self, command_output_mode: &CommandOutputMode) -> Result<PathBuf> {
         let expected_path = self.config.output_directory.join(self.config.artifact_name);
@@ -109,14 +68,12 @@ impl<'a> AppImageBuilder<'a> {
         )?;
 
         let app_dir = appdir::AppDir::create(self.config.app_executable_name)?;
-        app_dir.populate(
-            self.config.flutter_build_path,
-            self.config.app_executable_name,
-        )?;
+        app_dir.populate(self.config.bundle_root, self.config.app_executable_name)?;
+        app_dir.install_resources(self.config.app_executable_name, self.config.resources)?;
         app_dir.write_apprun(self.config.app_executable_name)?;
         app_dir.install_icons(
             self.config.app_executable_name,
-            self.config.additional_icons.values(),
+            self.config.additional_icons,
         )?;
         app_dir.link_primary_icon(self.config.app_executable_name, self.config.primary_icon)?;
 
@@ -148,21 +105,5 @@ impl<'a> AppImageBuilder<'a> {
 
         info!(path = %final_path.display(), "AppImage build completed");
         Ok(final_path)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn template_variables_follow_the_appdir_layout() {
-        let variables = template_variables("my_app");
-
-        assert_eq!(variables.executable_name, "my_app");
-        // The AppDir copies the Flutter bundle as-is, so the directories are the
-        // bundle's own and carry no application name.
-        assert_eq!(variables.lib_dir, appdir::USR_LIB_SUBDIR);
-        assert_eq!(variables.data_dir, appdir::USR_DATA_SUBDIR);
     }
 }

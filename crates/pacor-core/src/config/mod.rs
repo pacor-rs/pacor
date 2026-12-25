@@ -10,6 +10,7 @@ pub mod app;
 pub mod build;
 pub mod linux;
 pub mod macos;
+pub mod project;
 pub mod windows;
 
 use std::path::{Component, Path, PathBuf};
@@ -18,17 +19,17 @@ use serde::{Deserialize, Serialize};
 
 pub use android::{AndroidConfig, AndroidPackageFormat};
 pub use app::{AppConfig, AppMetadata};
-pub use build::{BuildOptions, FlutterBuildMode};
-pub use linux::{DebianConfig, LinuxConfig, LinuxPackageFormat};
+pub use build::{BuildMode, BuildOptions};
+pub use linux::{DebianConfig, LinuxConfig, LinuxIcon, LinuxPackageFormat};
 pub use macos::MacOSBuildConfig;
+pub use project::{CargoConfig, ProjectConfig, ProjectKindSetting, ResourceSpec};
 pub use windows::{InstallerFormat, WindowsConfig};
 
 use crate::core::freedesktop::CategoryProblem;
-use crate::core::project::find_flutter_project_root;
 use crate::error::{ConfigurationError, Error, Result};
 use crate::utils::fs::package_relative_path;
 
-/// The default configuration file name looked up in the Flutter project root.
+/// The default configuration file name looked up from the working directory upward.
 pub const CONFIG_FILE_NAME: &str = "pacor.toml";
 
 /// Commented template written by `pacor init`.
@@ -56,13 +57,30 @@ pub struct PlatformsConfig {
     pub linux: Option<LinuxConfig>,
 }
 
+/// Find the nearest directory containing `pacor.toml`, walking upward from the
+/// current directory. Project discovery no longer depends on a framework marker.
 fn project_root() -> Result<PathBuf> {
-    find_flutter_project_root().map_err(|error| {
+    let start = std::env::current_dir().map_err(|error| {
         Error::Configuration(ConfigurationError::ValidationFailed {
             field: "project_root".to_string(),
-            reason: format!("could not locate the Flutter project: {error}"),
+            reason: format!("failed to get the current directory: {error}"),
         })
-    })
+    })?;
+    let mut current = Some(start.as_path());
+    while let Some(directory) = current {
+        if directory.join(CONFIG_FILE_NAME).is_file() {
+            return Ok(directory.to_path_buf());
+        }
+        current = directory.parent();
+    }
+
+    Err(Error::Configuration(ConfigurationError::ValidationFailed {
+        field: "project_root".to_string(),
+        reason: format!(
+            "no `{CONFIG_FILE_NAME}` found from {} upward; run `pacor init` in the project root",
+            start.display()
+        ),
+    }))
 }
 
 /// Directory a configuration file describes: the one it lives in.
@@ -91,6 +109,8 @@ fn configuration_root(config_path: &Path) -> Result<PathBuf> {
 #[serde(deny_unknown_fields)]
 pub struct PacorConfig {
     pub app: AppConfig,
+    #[serde(default)]
+    pub project: ProjectConfig,
     #[serde(default)]
     pub build: BuildOptions,
     #[serde(default)]
@@ -185,7 +205,7 @@ impl PacorConfig {
         }
 
         if let Ok(mode) = std::env::var("PACOR_BUILD_MODE") {
-            self.build.flutter_build_mode = mode.parse().map_err(|reason| {
+            self.build.mode = mode.parse().map_err(|reason| {
                 Error::Configuration(ConfigurationError::ValidationFailed {
                     field: "PACOR_BUILD_MODE".to_string(),
                     reason,
@@ -280,11 +300,11 @@ impl PacorConfig {
         Ok(())
     }
 
-    /// Directory that contains the Flutter project (`pubspec.yaml`).
+    /// Directory the configuration describes: the directory of `pacor.toml`.
     ///
-    /// The directory the configuration was read from: for `--config` that is the
-    /// file's own directory, otherwise the project root discovered from the working
-    /// directory. Every backend resolves its paths against this one.
+    /// For `--config` that is the file's own directory; without one it is the
+    /// nearest directory from the working directory upward that holds `pacor.toml`.
+    /// Every source and packager resolves its paths against this one.
     pub fn project_root(&self) -> Result<PathBuf> {
         if self.root.as_os_str().is_empty() {
             project_root()

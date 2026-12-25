@@ -21,3 +21,4 @@ zip.workspace = true
 tempfile.workspace = true
 temp-env.workspace = true
 toml.workspace = true
+pacor-source-flutter.workspace = true

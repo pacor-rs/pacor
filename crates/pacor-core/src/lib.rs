@@ -1,7 +1,7 @@
 //! # pacor-core
 //!
 //! Domain model, configuration and shared infrastructure for the `pacor`
-//! Flutter packaging tool.
+//! packaging tool for Flutter and Cargo desktop applications.
 //!
 //! This crate is deliberately free of any concrete packaging format: platform
 //! backends live in the `pacor-packaging-*` crates and depend on this crate.

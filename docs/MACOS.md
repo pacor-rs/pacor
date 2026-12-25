@@ -6,7 +6,7 @@
 
 This document covers the artifacts, configuration, signing and notarization flow, cache
 layout and troubleshooting of `pacor build --target macos` (which takes the same
-`--use-existing-flutter-build` and `--skip-cleanup` switches as the other targets). The
+`--use-existing-build` and `--skip-cleanup` switches as the other targets). The
 fully commented configuration template is
 [`crates/pacor-core/src/config/template.toml`](../crates/pacor-core/src/config/template.toml),
 and the GitHub mirror related environment variables are described in
@@ -52,6 +52,7 @@ enabled = true
 minimum_system_version = "10.14"
 category = "public.app-category.entertainment"
 # bundle_identifier = "com.example.myapp"
+# icon = "assets/app.icns"
 # dmg_background = "assets/dmg-background.png"
 # dmg_window_size = [500, 350]
 # codesign_identity = "Developer ID Application: ..."
@@ -63,6 +64,7 @@ category = "public.app-category.entertainment"
 | --- | --- |
 | `enabled` | Whether `--target macos` builds anything; `false` fails with `Platform not enabled: macOS` |
 | `bundle_identifier` | Written into the built `Info.plist` as `CFBundleIdentifier`. Without it the identifier Flutter generated stays |
+| `icon` | The `.icns` application icon. Without it a Flutter bundle keeps its own icon and a Cargo app downloads the default |
 | `minimum_system_version` | `LSMinimumSystemVersion`; default `10.14`, which is what Flutter's own macOS template targets |
 | `category` | `LSApplicationCategoryType`, an App Store category identifier; default `public.app-category.entertainment` |
 | `dmg_background` | Background image of the installer window. Unset by default |
@@ -87,8 +89,8 @@ Finder automation permission, which is why neither option is set by default.
    in the binary and written into the cache directory (below) on every run, so a cached copy
    is never older than the pacor that is running.
 2. **`flutter build macos`** with `--release`, `--profile` or `--debug` from
-   `[build] flutter_build_mode`, plus `--obfuscate --split-debug-info=tmp/` for the modes
-   that are AOT. With `--use-existing-flutter-build` this is skipped and the bundle already
+   `[build] mode`, plus `--obfuscate --split-debug-info=tmp/` for the modes
+   that are AOT. With `--use-existing-build` this is skipped and the bundle already
    in `build/macos/Build/Products/<mode>/` is packaged instead.
 3. **Localization.** One `<language-id>.lproj/InfoPlist.strings` per configured locale, named
    with Apple language IDs (`zh-Hans`, not `zh-CN`), plus `CFBundleLocalizations` and
@@ -185,7 +187,7 @@ lives in the project and is removed by `clean_build_directories` (`build/macos`)
 
 ## Reusing an existing Flutter build
 
-`--use-existing-flutter-build` packages the bundle already in
+`--use-existing-build` packages the bundle already in
 `build/macos/Build/Products/<mode>/` and skips step 2 above. Every other step still runs —
 the packaging tools are installed, the bundle is localized and gets its metadata, it is
 signed, and the DMG, the updater archive and the checksums are produced. A missing
@@ -218,5 +220,5 @@ signed, and the DMG, the updater archive and the checksums are produced. A missi
 | Gatekeeper refuses the downloaded DMG or app | The copy is unsigned, or signed but not notarized and stapled | Configure both `codesign_identity` and `notarize_credentials`; check the result with `spctl -a -vvv -t install dist/<name>-<version>-<arch>.dmg` |
 | The installer window ignores `dmg_background` / `dmg_window_size` | The window is laid out by a Finder AppleScript, which needs a GUI session and Finder automation permission | Run the build in a logged-in session, or unset both options and accept the default layout |
 | `codesign_entitlements` points at a path that is not a file | The path is resolved from the project root | Fix the path, or drop the key to use the entitlements file Flutter generated |
-| `Flutter build output directory does not exist` with `--use-existing-flutter-build` | `build/macos/Build/Products/<mode>/` is not there | Build once without the switch |
+| `Flutter build output directory does not exist` with `--use-existing-build` | `build/macos/Build/Products/<mode>/` is not there | Build once without the switch |
 | `could not read the notarization result: ...` | Apple changed the JSON shape of `notarytool` | The raw output is in the error message; the submission itself is unaffected and can be checked with `xcrun notarytool log` |

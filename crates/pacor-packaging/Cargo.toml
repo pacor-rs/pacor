@@ -17,7 +17,10 @@ pacor-packaging-android.workspace = true
 pacor-packaging-linux.workspace = true
 pacor-packaging-macos.workspace = true
 pacor-packaging-windows.workspace = true
+pacor-source-flutter.workspace = true
+pacor-source-cargo.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]
 toml.workspace = true
+tempfile.workspace = true

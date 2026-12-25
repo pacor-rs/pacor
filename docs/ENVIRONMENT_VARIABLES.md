@@ -18,7 +18,7 @@ directory wholesale.
 
 ### PACOR_BUILD_MODE
 
-**Purpose**: override `[build] flutter_build_mode`.
+**Purpose**: override `[build] mode`.
 
 **Format**: `release`, `debug` or `profile`.
 
@@ -132,8 +132,8 @@ After the rewrite:
 https://gh.my-website.ccwu.cc/github.com/flutter/flutter/releases/download/3.0.0/flutter_linux_3.0.0-stable.tar.xz
 ```
 
-The same applies to raw URLs: `https://raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.1/windows/wix/main.wxs`
-becomes `https://gh.my-website.ccwu.cc/raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.1/windows/wix/main.wxs`
+The same applies to raw URLs: `https://raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.2/windows/wix/main.wxs`
+becomes `https://gh.my-website.ccwu.cc/raw.githubusercontent.com/pacor-rs/tools/refs/tags/1.2/windows/wix/main.wxs`
 (a mapping pinned by the unit tests of `utils::downloader`). Proxies such as ghproxy accept both
 `https://<mirror>/<host>/<path>` and `https://<mirror>/https://<host>/<path>`, so the base URL form works
 as it is.

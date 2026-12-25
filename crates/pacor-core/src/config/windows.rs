@@ -1,7 +1,9 @@
 //! Windows platform configuration (NSIS or MSI installer / portable archive).
 
-use std::{fmt::Display, path::PathBuf};
+use std::fmt::Display;
+use std::path::{Path, PathBuf};
 
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::Locale;
@@ -67,6 +69,14 @@ pub struct WindowsConfig {
     #[serde(default = "default_portable_build")]
     pub build_portable: bool,
 
+    /// Installer and shortcut icon (an `.ico` file).
+    ///
+    /// Relative paths are resolved against the project root. Without it a
+    /// Flutter project keeps its runner icon and a Cargo project downloads the
+    /// default Windows icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<PathBuf>,
+
     /// Path to the code signing tool executable (e.g. `signtool.exe`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_tool_path: Option<PathBuf>,
@@ -113,6 +123,16 @@ fn default_timestamp_url() -> Option<String> {
 impl WindowsConfig {
     pub fn is_enabled(&self) -> bool {
         self.enabled
+    }
+
+    /// Resolve the configured Windows icon against `project_root`.
+    pub fn resolve_icon(&self, project_root: &Path) -> Result<Option<PathBuf>> {
+        crate::core::icon::resolve_native_icon(
+            project_root,
+            self.icon.as_deref(),
+            "ico",
+            "platforms.windows.icon",
+        )
     }
 
     pub fn installer_format(&self) -> &InstallerFormat {
@@ -190,6 +210,7 @@ impl Default for WindowsConfig {
             msi_upgrade_code: None,
             msi_codepage: None,
             build_portable: true,
+            icon: None,
         }
     }
 }
@@ -277,5 +298,36 @@ mod tests {
                 .resolved_upgrade_code("my_app", "My Company")
                 .starts_with('{')
         );
+    }
+
+    #[test]
+    fn a_single_windows_icon_file_is_still_accepted() {
+        let config: WindowsConfig = toml::from_str("icon = \"icons/windows/icon.ico\"").unwrap();
+
+        assert_eq!(
+            config.icon.as_deref(),
+            Some(Path::new("icons/windows/icon.ico"))
+        );
+    }
+
+    #[test]
+    fn a_single_windows_icon_file_is_resolved_against_the_project_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let icon = temp.path().join("icons/windows/icon.ico");
+        std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        std::fs::write(&icon, b"icon").unwrap();
+        let config: WindowsConfig = toml::from_str("icon = \"icons/windows/icon.ico\"").unwrap();
+
+        assert_eq!(config.resolve_icon(temp.path()).unwrap(), Some(icon));
+    }
+
+    #[test]
+    fn a_missing_single_windows_icon_file_names_the_setting_and_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let config: WindowsConfig = toml::from_str("icon = \"icons/missing.ico\"").unwrap();
+
+        let error = config.resolve_icon(temp.path()).unwrap_err().to_string();
+        assert!(error.contains("platforms.windows.icon"), "{error}");
+        assert!(error.contains("missing.ico"), "{error}");
     }
 }

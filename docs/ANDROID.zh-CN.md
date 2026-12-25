@@ -5,7 +5,7 @@
 # Pacor Android 平台说明
 
 本文档说明 `pacor build --target android`（`pacor android` 是其别名，接受同样的
-`--use-existing-flutter-build` 与 `--skip-cleanup` 开关）的产物、配置、签名流程、
+`--use-existing-build` 与 `--skip-cleanup` 开关）的产物、配置、签名流程、
 已知限制与常见排查方法。配置项的完整注释模板见
 [`crates/pacor-core/src/config/template.toml`](../crates/pacor-core/src/config/template.toml)，
 GitHub 镜像相关环境变量见 [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.zh-CN.md)。
@@ -110,7 +110,7 @@ Linux 后端一致），APK 因此更小。这些 `.symbols` 文件是 `flutter 
 
 ### 构建模式
 
-Android 后端始终构建 **release**（APK 与 AAB 都是），`[build] flutter_build_mode` 与
+Android 后端始终构建 **release**（APK 与 AAB 都是），`[build] mode` 与
 `PACOR_BUILD_MODE` 对它无效——APK 的构建模式体现在文件名里而不是目录里，因此
 “Android 始终构建 release”是刻意的行为，但这也意味着这两个配置项在 Android 上被静默忽略。
 
@@ -123,7 +123,7 @@ pacor 只找这次构建可能写出来的文件：
 1. `flavor` 已配置时找 `app-<abi>-<flavor>-release.apk`，否则找 `app-<abi>-release.apk`；
 2. 目录中唯一匹配 `app-<abi>-*-release.apk` 的文件。配置了 `flavor` 时，该候选必须带同一个
    flavor（比较时忽略大小写，因为 AGP 某些版本会把 flavor 转成小写）；没有配置 `flavor` 时，
-   唯一候选直接采用——这正是 `--use-existing-flutter-build` 的情形：flavor 由构建该 APK 的
+   唯一候选直接采用——这正是 `--use-existing-build` 的情形：flavor 由构建该 APK 的
    那一方决定。
 
 带**另一个** flavor 的文件、或有 flavor 构建旁边的无 flavor 文件名，都不可能是本次构建的
@@ -289,7 +289,7 @@ AAB 还会额外提示"Play 要求 upload key 签名"。找不到对应工具时
 | AAB 不能直接安装 | 它是 Play 的分发格式，本地验证要 `bundletool build-apks` 或 Play 测试轨道 |
 | `aab` 需要显式开启 | 默认 `formats = ["apk"]`：只发布 APK 的工程不必为一个用不上的文件买单 |
 | 不做 Dart 混淆 | 不传 `--obfuscate`；符号仍写入 `tmp/`，默认在构建结束时删除（`--skip-cleanup` 可保留） |
-| 忽略构建模式 | 始终 release，`flutter_build_mode` / `PACOR_BUILD_MODE` 无效 |
+| 忽略构建模式 | 始终 release，`mode` / `PACOR_BUILD_MODE` 无效 |
 | 不使用 `[app.i18n]` | 两种产物都没有安装界面，本地化由应用自身与 `AndroidManifest.xml` 决定 |
 | 单 flavor | `flavor` 是单个值，一次构建只产出一个 flavor 的 APK/AAB |
 | 不校验产物内容 | 不改 `versionCode`/`applicationId`，也不校验 `dist/` 里已有文件是否来自本次构建 |
@@ -388,7 +388,7 @@ Exception in thread "main" java.net.ConnectException: Connection timed out: conn
 ### `... is not a readable Android App Bundle (expected a zip)`
 
 `build/app/outputs/bundle/...` 里的文件不是有效的 zip/AAB（例如被别的东西覆盖了）。重新执行
-`flutter build appbundle`，或去掉 `--use-existing-flutter-build`。
+`flutter build appbundle`，或去掉 `--use-existing-build`。
 
 ### APK 或 AAB 是 debug 签名（`CN=Android Debug`）
 
@@ -428,7 +428,7 @@ cargo test -p pacor-packaging-android
 
 ```powershell
 pacor check --target android
-pacor build --target android --use-existing-flutter-build --skip-cleanup
+pacor build --target android --use-existing-build --skip-cleanup
 ```
 
 ### AAB 支持（同日追加）
@@ -489,7 +489,7 @@ jarsigner -verify -verbose -certs dist/<name>-<version>.aab   # 应只剩 CN=My 
 审计基于当时的 `README.md`、`README.zh-CN.md`、`docs/MSI.md`、`docs/WINDOWS.md`、
 `docs/ENVIRONMENT_VARIABLES.md` 与 `crates/pacor-packaging-android`（单文件 250 行、0 个测试）。
 实测环境：Windows + Rust 1.99 + Flutter 3.32.8，本机装有 Android SDK（`platform-tools/adb.exe`
-存在但不在 `PATH`）；为绕开 `flutter build` 的耗时，用 `--use-existing-flutter-build` 直接驱动
+存在但不在 `PATH`）；为绕开 `flutter build` 的耗时，用 `--use-existing-build` 直接驱动
 “收集 → 复制 → 签名”阶段，并在 `build/app/outputs/flutter-apk/` 放置替身 APK。
 
 | 缺陷 | 当时的表现（实测） | 现在的处理 |

@@ -18,20 +18,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use pacor_core::core::freedesktop::FreeDesktop;
-/// Subdirectory of the AppDir's `usr/` holding the bundled libraries.
-///
-/// The whole Flutter bundle is copied into `usr/`, so the layout mirrors the
-/// bundle (`lib/`, `data/`) rather than the Debian one.
-pub(super) const USR_LIB_SUBDIR: &str = "lib";
-
-/// Subdirectory of the AppDir's `usr/` holding the Flutter assets.
-pub(super) const USR_DATA_SUBDIR: &str = "data";
-
+use pacor_core::core::source::Resource;
 use pacor_core::utils::fs::{
     copy_dir, create_symlink, ensure_directory_exists, write_executable_file,
 };
 
-use crate::icon::{Icon, hicolor_relative_dir, install_icons_to_hicolor_dir};
+use crate::icon::{Icon, IconSet, hicolor_relative_dir, install_icons_to_hicolor_dir};
 
 /// A staged AppDir.
 ///
@@ -72,9 +64,9 @@ impl AppDir {
     }
 
     /// Copy the Flutter build output into `usr/` and move the executable to `usr/bin`.
-    pub(super) fn populate(&self, flutter_build_path: &Path, app_name: &str) -> Result<()> {
+    pub(super) fn populate(&self, bundle_root: &Path, app_name: &str) -> Result<()> {
         let usr_dir = self.path.join("usr");
-        copy_dir(flutter_build_path, &usr_dir)?;
+        copy_dir(bundle_root, &usr_dir)?;
 
         let bin_dir = usr_dir.join("bin");
         ensure_directory_exists(&bin_dir)?;
@@ -83,7 +75,7 @@ impl AppDir {
         if !executable.exists() {
             return Err(anyhow::anyhow!(
                 "application executable `{app_name}` not found in {} (did the Flutter build run?)",
-                flutter_build_path.display()
+                bundle_root.display()
             ));
         }
 
@@ -95,6 +87,12 @@ impl AppDir {
 
         debug!(executable = app_name, to = %bin_dir.display(), "Executable moved to usr/bin");
         Ok(())
+    }
+
+    /// Place configured resources under the package-visible resource root.
+    pub(super) fn install_resources(&self, app_name: &str, resources: &[Resource]) -> Result<()> {
+        let root = self.path.join("usr/share").join(app_name);
+        pacor_core::core::source::install_resources(resources, &root)
     }
 
     /// Write the `AppRun` launcher and return its path.
@@ -113,11 +111,7 @@ impl AppDir {
     }
 
     /// Install icons into the AppDir's hicolor theme tree.
-    pub(super) fn install_icons(
-        &self,
-        app_name: &str,
-        icons: std::collections::btree_map::Values<'_, u32, Icon>,
-    ) -> Result<()> {
+    pub(super) fn install_icons(&self, app_name: &str, icons: &IconSet) -> Result<()> {
         let hicolor_dir = self.path.join("usr/share/icons/hicolor");
         ensure_directory_exists(&hicolor_dir)?;
 
@@ -235,14 +229,11 @@ mod tests {
         let source = temp.path().join("32x32.png");
         fs::write(&source, "png").unwrap();
 
-        let primary = Icon::new(32, source, IconFormat::Png);
-        let icons = BTreeMap::from([(
-            32,
-            Icon::new(32, temp.path().join("32x32.png"), IconFormat::Png),
-        )]);
+        let primary = Icon::png(32, source.clone());
+        let icons = IconSet::from_png(BTreeMap::from([(32, Icon::png(32, source))]));
 
         let app_dir = AppDir::create("demo").unwrap();
-        app_dir.install_icons("demo", icons.values()).unwrap();
+        app_dir.install_icons("demo", &icons).unwrap();
         app_dir.link_primary_icon("demo", &primary).unwrap();
 
         assert!(
@@ -264,6 +255,43 @@ mod tests {
             "the link has to be relative to the AppDir itself"
         );
         assert!(link.exists(), "and it has to resolve inside the AppDir");
+        assert!(
+            app_dir
+                .path()
+                .join("usr/share/icons/hicolor/index.theme")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn a_scalable_svg_is_installed_and_linked_in_scalable_apps() {
+        let temp = TempDir::new().unwrap();
+        let source = temp.path().join("icon.svg");
+        fs::write(&source, "<svg viewBox=\"0 0 24 24\"/>").unwrap();
+        let primary = Icon::svg(source.clone());
+        assert_eq!(primary.format(), IconFormat::Svg);
+        let icons = IconSet::from_svg(Icon::svg(source));
+
+        let app_dir = AppDir::create("demo").unwrap();
+        app_dir.install_icons("demo", &icons).unwrap();
+        app_dir.link_primary_icon("demo", &primary).unwrap();
+
+        assert!(
+            app_dir
+                .path()
+                .join("usr/share/icons/hicolor/scalable/apps/demo.svg")
+                .is_file()
+        );
+        assert_eq!(
+            fs::read_link(app_dir.path().join("demo.svg")).unwrap(),
+            Path::new("usr")
+                .join("share")
+                .join("icons")
+                .join("hicolor")
+                .join("scalable")
+                .join("apps")
+                .join("demo.svg")
+        );
     }
 
     #[test]

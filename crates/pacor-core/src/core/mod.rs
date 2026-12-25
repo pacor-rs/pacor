@@ -1,5 +1,5 @@
 pub mod abi;
 pub mod arch;
-pub mod builder;
 pub mod freedesktop;
-pub mod project;
+pub mod icon;
+pub mod source;

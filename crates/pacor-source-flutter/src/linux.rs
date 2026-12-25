@@ -5,9 +5,11 @@ use std::path::Path;
 use anyhow::Result;
 
 use pacor_core::{
-    config::FlutterBuildMode,
+    config::BuildMode,
     utils::command::{CommandOutputMode, macros::command_args},
 };
+
+use crate::commands::flutter_build;
 
 /// Build the Flutter Linux application in `mode`.
 ///
@@ -17,7 +19,7 @@ use pacor_core::{
 /// cannot be obfuscated, because obfuscation needs an AOT build.
 pub(crate) fn build(
     project_root: &Path,
-    mode: FlutterBuildMode,
+    mode: BuildMode,
     command_output_mode: &CommandOutputMode,
 ) -> Result<()> {
     info!("Building Linux app ({mode})...");
@@ -32,7 +34,7 @@ pub(crate) fn build(
         debug!("Not obfuscating: {mode} builds are not AOT");
     }
 
-    pacor_core::packaging::flutter_build(&args, project_root, command_output_mode, "linux")?;
+    flutter_build(&args, project_root, command_output_mode, "linux")?;
 
     info!("Linux app built successfully");
     Ok(())

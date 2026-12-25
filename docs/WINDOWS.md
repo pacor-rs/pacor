@@ -49,6 +49,8 @@ The installer's behaviour is defined by a pinned NSIS template and currently inc
 enabled = true
 installer_format = "nsis"        # nsis | msi
 build_portable = true
+# Icon (optional): one .ico file for the installer and shortcuts.
+# icon = "icons/windows/icon.ico"
 # Signing (optional)
 # signing_tool_path = "C:/Program Files (x86)/Windows Kits/10/bin/10.0.22621.0/x64/signtool.exe"
 # certificate_path = "cert.pfx"
@@ -58,6 +60,9 @@ build_portable = true
 # msi_upgrade_code = "{11223344-5566-7788-99AA-BBCCDDEEFF00}"
 # msi_codepage = 65001
 ```
+
+`platforms.windows.icon` points at one `.ico` file. Without it a Flutter project keeps
+its runner icon and a Cargo project downloads the pinned `windows/app.ico` default.
 
 ## MSI installer
 
@@ -117,7 +122,7 @@ produced only after signing has finished.
 
 ### Build mode
 
-`[build] flutter_build_mode` (`release` / `debug` / `profile`, overridable with
+`[build] mode` (`release` / `debug` / `profile`, overridable with
 `PACOR_BUILD_MODE`) decides `flutter build windows --<mode>` and which build directory is
 read (`build/windows/<arch>/runner/<Release|Debug|Profile>`).
 `release` and `profile` add `--obfuscate --split-debug-info=tmp/`, and the debug symbols go
@@ -171,7 +176,7 @@ curl -sL https://github.com/tauri-apps/binary-releases/releases/download/nsis-3/
 ```
 
 The cache lives in `<user config directory>/pacor/windows/nsis/<template tag>`, which on
-Windows is `%APPDATA%\pacor\windows\nsis\1.1\`. That directory holds both the NSIS
+Windows is `%APPDATA%\pacor\windows\nsis\1.2\`. That directory holds both the NSIS
 distribution and the templates for the pinned tag:
 
 ```
@@ -185,7 +190,7 @@ languages/<NSIS language>.nsh     # SECTION_*/DESC_*/MSG_* strings per language
 The templates are versioned together with the code that renders them, and the tag is pinned
 in `TEMPLATE_REF` in
 [`crates/pacor-core/src/tools.rs`](../crates/pacor-core/src/tools.rs)
-(GNU-style version number, currently `1.1`; the repository is
+(GNU-style version number, currently `1.2`; the repository is
 [pacor-rs/tools](https://github.com/pacor-rs/tools)). `pacor cache clean` deletes the whole
 cache, and the next build downloads it again.
 
@@ -198,7 +203,7 @@ installation.
 
 MSI uses a pinned version of WiX (`wix314-binaries.zip`, about 39 MB, unpacked and used
 as-is, with no dependency on an installed .NET SDK or installer), cached in
-`%APPDATA%\pacor\windows\wix\1.1\` and structured like the NSIS one:
+`%APPDATA%\pacor\windows\wix\1.2\` and structured like the NSIS one:
 
 ```
 candle.exe / light.exe / ...   # WiX toolchain (downloaded when needed)
@@ -251,13 +256,15 @@ the uninstall information still show the original `1.0.0+1`.
 ## Install and uninstall (measured on this machine)
 
 The following behaviour was verified by actually installing and uninstalling a real
-`flutter create` sample project (against the pinned template `1.1`):
+`flutter create` sample project (against the pinned template `1.1`; the Start Menu
+layout changed in `1.2` and is marked below):
 
 - installs to `%LOCALAPPDATA%\<name>` and creates localized shortcuts: a desktop
-  `$(APP_DISPLAY_NAME).lnk` and a Start-menu folder `<name>\` (holding an application and an
-  uninstall shortcut); the installed program runs directly;
-- uninstalling removes the install directory, the desktop and Start-menu shortcuts, and the
-  "Apps & features" entry;
+  `$(APP_DISPLAY_NAME).lnk` and one top-level Start-menu shortcut (no per-app folder and
+  no uninstall shortcut); the installed program runs directly; template `1.2` removes
+  the old `<name>\` folder left by `1.1` on upgrade;
+- uninstalling removes the install directory, the desktop and Start-menu shortcuts (and
+  any `1.1`-style folder), and the "Apps & features" entry;
 - **the template's `MessageBox` is not suppressed in silent mode**, so `setup.exe /S` and
   `Uninstall.exe /S` both stop at a dialog once the actual work is done and the process does
   not exit: the install stops at `Function .onInstSuccess` asking whether to launch the
@@ -271,7 +278,7 @@ The following behaviour was verified by actually installing and uninstalling a r
 - after uninstalling, an `HKCU\Software\<name>` key holding only the two values `InstallDir`
   and `Version` may remain: the template cleans it up with `DeleteRegKey /ifempty`, but the
   key still has values, so it is not deleted. This is the behaviour of the pinned template
-  `1.1`; the key can be deleted by hand.
+  `1.2`; the key can be deleted by hand.
 
 ## Cleanup
 
@@ -299,7 +306,7 @@ follows pubspec's semver rules.
 ### `No application executable found in ...`
 
 There is no `.exe` in the build directory, or the directory does not exist. With
-`--use-existing-flutter-build` you have to run `flutter build windows` first; you can also
+`--use-existing-build` you have to run `flutter build windows` first; you can also
 check whether `BINARY_NAME` in `windows/CMakeLists.txt` matches the project name in
 `pubspec.yaml`.
 
@@ -407,7 +414,7 @@ with the build directory using `msiexec /a`:
 
 ```powershell
 $env:PACOR_NSIS_TOOLCHAIN_DIR = "$env:TEMP\pacor-nsis"
-$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.1"
+$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.2"
 cargo test -p pacor-packaging-windows -- --ignored
 ```
 

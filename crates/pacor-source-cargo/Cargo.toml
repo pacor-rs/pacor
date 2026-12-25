@@ -1,0 +1,23 @@
+[lib]
+doctest = false
+
+[package]
+name = "pacor-source-cargo"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cargo desktop project source for pacor: metadata, cargo build and resources."
+
+[dependencies]
+pacor-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+temp-env.workspace = true

@@ -13,7 +13,7 @@ use std::{
 
 use pacor_core::{
     config::{AppConfig, AppMetadata},
-    core::project::FlutterProject,
+    core::source::ProjectInfo,
     i18n::Locale,
 };
 
@@ -76,19 +76,16 @@ pub(crate) fn bilingual_config() -> AppConfig {
     app_config(&[Locale::EnUs, Locale::ZhCn])
 }
 
-/// A loaded Flutter project, from a generated `pubspec.yaml`.
-pub(crate) fn demo_project() -> &'static FlutterProject {
-    static PROJECT: OnceLock<FlutterProject> = OnceLock::new();
+/// The project metadata most tests use.
+pub(crate) fn demo_project() -> &'static ProjectInfo {
+    static PROJECT: OnceLock<ProjectInfo> = OnceLock::new();
 
     PROJECT.get_or_init(|| {
-        let temp = tempfile::TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("pubspec.yaml"),
-            "name: my_app\nversion: 1.0.0+1\ndescription: A Flutter application\n",
+        ProjectInfo::new(
+            "my_app".to_string(),
+            "1.0.0+1".to_string(),
+            "A Flutter application".to_string(),
         )
-        .unwrap();
-
-        FlutterProject::load_from_pubspec(temp.path()).unwrap()
     })
 }
 

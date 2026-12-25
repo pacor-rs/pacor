@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 
 use pacor_core::config::PacorConfig;
-use pacor_core::core::project::{find_flutter_project_root, validate_project_environment};
+use pacor_core::core::source::BuildRequest as CoreBuildRequest;
 use pacor_core::error::{ConfigurationError, Error};
 use pacor_core::packaging::remove_output_directory;
 use pacor_core::platforms::Platform;
-use pacor_core::utils::command::{CommandOutputMode, execute_flutter_clean_command};
-use pacor_core::utils::fs::{clean_dir, directory_size};
-use pacor_packaging::packager_for;
+use pacor_core::utils::command::CommandOutputMode;
+use pacor_core::utils::fs::directory_size;
+use pacor_packaging::{packager_for, source_for};
 
 use super::output::{OutputFormatter, format_size};
 
@@ -20,7 +20,7 @@ use super::output::{OutputFormatter, format_size};
 pub struct BuildRequest {
     pub target: Option<Platform>,
     pub formats: Vec<String>,
-    pub use_existing_flutter_build: bool,
+    pub use_existing_build: bool,
     pub skip_cleanup: bool,
     pub command_output: CommandOutputMode,
     pub config_path: Option<PathBuf>,
@@ -36,14 +36,13 @@ pub fn build(request: BuildRequest) -> Result<()> {
 
     formatter.section(&format!("Building for {target}"));
 
-    let builder = packager_for(target, &config)?;
-    builder.validate()?;
-
-    let artifacts = builder.build(request.use_existing_flutter_build, request.command_output)?;
-
-    if !request.skip_cleanup {
-        cleanup_after_build(builder.project_root(), &*builder, request.command_output)?;
-    }
+    let core_request = CoreBuildRequest {
+        mode: config.build.mode,
+        use_existing_build: request.use_existing_build,
+        command_output: request.command_output,
+    };
+    let artifacts =
+        pacor_packaging::build_project(&config, target, &core_request, request.skip_cleanup)?;
 
     formatter.build_success("Build Completed Successfully", &artifacts);
     Ok(())
@@ -69,25 +68,23 @@ pub fn clean(target: Option<Platform>, config_path: Option<&std::path::Path>) ->
             remove_output_directory(&output_dir, &project_root)?;
         }
 
-        let flutter_build_dir = project_root.join("build");
-        if flutter_build_dir.exists() {
-            formatter.info(&format!("Removing {}", flutter_build_dir.display()));
-            clean_dir(&flutter_build_dir)?;
-        }
+        let source = source_for(&config)?;
+        source.clean(None)?;
 
         formatter.success("All build artifacts cleaned successfully");
         return Ok(());
     };
 
-    let builder = packager_for(target, &config)?;
-
-    for relative in builder.clean_build_directories() {
-        let directory = project_root.join(relative);
-        if directory.exists() {
-            formatter.info(&format!("Removing {}", directory.display()));
-            clean_dir(&directory)?;
-        }
+    let source = source_for(&config)?;
+    if !source.targets().contains(&target) {
+        anyhow::bail!(
+            "{} projects do not support target `{target}`",
+            source.kind()
+        );
     }
+    source.clean(Some(target))?;
+
+    let builder = packager_for(target, &config)?;
 
     if output_dir.exists() {
         let removed = remove_target_artifacts(&output_dir, builder.artifact_suffixes())?;
@@ -204,8 +201,6 @@ pub fn check(target: Option<Platform>, config_path: Option<&std::path::Path>) ->
     let formatter = OutputFormatter::new(CommandOutputMode::Normal);
     formatter.section("Environment Validation");
 
-    validate_project_environment().context("project environment is not valid")?;
-
     // The configuration decides which project this is: an explicit `--config` names a
     // file that may belong to another checkout, and the root has to follow it.
     let config = PacorConfig::load_from(config_path)?;
@@ -214,8 +209,12 @@ pub fn check(target: Option<Platform>, config_path: Option<&std::path::Path>) ->
     formatter.success("Configuration loaded and validated");
 
     let target = resolve_target(target)?;
-    let builder = packager_for(target, &config)?;
-    builder.validate()?;
+    let request = CoreBuildRequest {
+        mode: config.build.mode,
+        use_existing_build: false,
+        command_output: CommandOutputMode::None,
+    };
+    pacor_packaging::check_project(&config, target, &request)?;
     formatter.success(&format!("`{target}` build environment is valid"));
 
     Ok(())
@@ -227,9 +226,7 @@ pub fn init(force_overwrite: bool, config_path: Option<&std::path::Path>) -> Res
 
     let path = match config_path {
         Some(path) => path.to_path_buf(),
-        None => find_flutter_project_root()
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
-            .join(pacor_core::config::CONFIG_FILE_NAME),
+        None => init_project_root().join(pacor_core::config::CONFIG_FILE_NAME),
     };
 
     if path.exists() && !force_overwrite {
@@ -328,19 +325,25 @@ pub fn resolve_target(target: Option<Platform>) -> Result<Platform> {
     })
 }
 
-/// Run `flutter clean` and the backend's own cleanup.
-fn cleanup_after_build(
-    project_root: &std::path::Path,
-    builder: &dyn pacor_core::core::builder::BundleBuilder<
-        Config = &PacorConfig,
-        Output = Vec<pacor_core::platforms::BuildArtifact>,
-    >,
-    command_output: CommandOutputMode,
-) -> Result<()> {
-    execute_flutter_clean_command(project_root, &command_output)
-        .context("`flutter clean` failed")?;
-    builder.clean()?;
-    Ok(())
+/// Find the directory a new `pacor.toml` should be written to.
+///
+/// Walk up to the nearest directory holding a project manifest or an existing
+/// configuration; fall back to the current directory.
+fn init_project_root() -> PathBuf {
+    let current = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let mut directory = Some(current.as_path());
+    while let Some(candidate) = directory {
+        if candidate.join("pubspec.yaml").is_file()
+            || candidate.join("Cargo.toml").is_file()
+            || candidate
+                .join(pacor_core::config::CONFIG_FILE_NAME)
+                .is_file()
+        {
+            return candidate.to_path_buf();
+        }
+        directory = candidate.parent();
+    }
+    current
 }
 
 #[cfg(test)]

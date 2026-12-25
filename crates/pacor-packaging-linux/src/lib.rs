@@ -1,184 +1,125 @@
-//! # Linux packaging backend
+//! Linux target packager: AppImage and DEB artifacts from a built Linux application.
 //!
-//! Turns a Flutter Linux build into the package formats configured in
-//! `[platforms.linux]`. The work is split by responsibility:
-//!
-//! - [`formats`]: per-format adapters (AppImage, DEB) and the dispatch over `formats`
-//! - [`icons`]: icon discovery and the fallback icon set
-//! - [`desktop`]: the freedesktop `.desktop` entry
-//! - [`flutter`]: the `flutter build linux` invocation
-//! - [`appimage`]: AppDir staging, linuxdeploy, artifact normalisation
-//! - [`deb`]: `control`/`data` sections and the `ar` container
-//! - [`project_templates`]: temporary project file patching with a restore guard
-//!
-//! This module is compiled on every host; whether the Linux toolchain is
-//! available is decided by [`LinuxBuilder::validate`] at runtime.
+//! Package formats are independent of the project source. The Flutter source
+//! still knows its own per-format template rebuild; this crate only receives a
+//! [`BuiltApp`] with a bundle root, an executable and optional resources.
 
 #[macro_use]
 extern crate tracing;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use anyhow::{Result, anyhow};
-use pacor_core::{
-    config::{FlutterBuildMode, LinuxConfig, PacorConfig},
-    core::{arch::Arch, builder::BundleBuilder, project::FlutterProject},
-    platforms::{BuildArtifact, Platform},
-    utils::{command::CommandOutputMode, fs::clean_dir},
+use anyhow::{Result, anyhow, bail};
+
+use pacor_core::config::{LinuxConfig, PacorConfig};
+use pacor_core::core::arch::Arch;
+use pacor_core::core::source::{
+    BuildGoal, BuildRequest, BuiltApp, BuiltPayload, LinuxApp, TargetPackager,
 };
+use pacor_core::platforms::{BuildArtifact, Platform};
 
 mod appimage;
 mod deb;
 mod desktop;
-mod flutter;
 mod formats;
 mod icon;
 mod icons;
-mod project_templates;
 
-/// Packages a Flutter Linux build into AppImage and/or DEB artifacts.
+/// Packages a built Linux application into AppImage and/or DEB artifacts.
 pub struct LinuxBuilder<'a> {
     config: &'a PacorConfig,
     linux_config: LinuxConfig,
-    flutter_project: FlutterProject,
     project_root: PathBuf,
-    flutter_build_path: PathBuf,
     output_dir: PathBuf,
     tools_dir: PathBuf,
     arch: Arch,
-    build_mode: FlutterBuildMode,
 }
 
-impl<'a> BundleBuilder for LinuxBuilder<'a> {
-    type Config = &'a PacorConfig;
-    type Output = Vec<BuildArtifact>;
-
-    fn new(config: Self::Config) -> Result<Self> {
+impl<'a> LinuxBuilder<'a> {
+    /// Create the Linux packager from the configuration.
+    pub fn new(config: &'a PacorConfig) -> Result<Self> {
         let linux_config = config.platforms.linux.clone().unwrap_or_default();
         if !linux_config.enabled() {
             return Err(anyhow!("Linux platform is not enabled in configuration"));
         }
 
         let project_root = config.project_root()?;
-        let flutter_project = FlutterProject::load_from_pubspec(&project_root)?;
-        let arch = Arch::current()?;
-        let build_mode = config.build.flutter_build_mode;
-        let flutter_build_path = flutter_project.get_flutter_build_path_for_mode(
-            &project_root,
-            Platform::Linux,
-            &arch,
-            build_mode,
-        );
         let output_dir = config.output_dir()?;
-
+        let arch = Arch::current()?;
         let tools_dir = pacor_core::tools::platform_cache_dir(Platform::Linux)
             .ok_or_else(|| anyhow!("failed to determine the user configuration directory"))?;
-
-        info!(
-            project = %flutter_project.name(),
-            version = %flutter_project.version(),
-            arch = %arch,
-            mode = %build_mode,
-            output_dir = %output_dir.display(),
-            tools_dir = %tools_dir.display(),
-            "Initializing Linux builder"
-        );
 
         Ok(Self {
             config,
             linux_config,
-            flutter_project,
             project_root,
-            flutter_build_path,
             output_dir,
             tools_dir,
             arch,
-            build_mode,
         })
     }
 
-    fn build(
-        &self,
-        use_existing_flutter_build: bool,
-        command_output_mode: CommandOutputMode,
-    ) -> Result<Self::Output> {
-        info!("Starting Linux packaging");
-
-        if use_existing_flutter_build {
-            // Linux builds require patched project templates, so the Flutter
-            // app is always rebuilt here.
-            warn!("`--use-existing-flutter-build` is not supported on Linux; rebuilding");
+    fn payload<'b>(&self, app: &'b BuiltApp) -> Result<&'b LinuxApp> {
+        match &app.payload {
+            BuiltPayload::Linux(payload) => Ok(payload),
+            _ => bail!("Linux packager received a non-Linux built app"),
         }
+    }
+
+    fn context<'b>(&'b self, app: &'b BuiltApp) -> Result<formats::LinuxBuildContext<'b>> {
+        let payload = self.payload(app)?;
+        Ok(formats::LinuxBuildContext {
+            app_config: &self.config.app,
+            linux_config: &self.linux_config,
+            project: &app.info,
+            project_root: &self.project_root,
+            bundle_root: &payload.bundle_root,
+            resources: &payload.resources,
+            output_dir: &self.output_dir,
+            tools_dir: &self.tools_dir,
+            arch: &self.arch,
+        })
+    }
+}
+
+impl TargetPackager for LinuxBuilder<'_> {
+    fn plan(
+        &self,
+        _source: &dyn pacor_core::core::source::ProjectSource,
+        _request: &BuildRequest,
+    ) -> Result<Vec<BuildGoal>> {
+        if let Some(icon) = self.linux_config.icon.as_ref() {
+            icons::resolve_configured_icons(icon, &self.project_root)?;
+        }
+        let formats = formats::sorted_formats(&self.linux_config);
+        if formats.is_empty() {
+            bail!("`platforms.linux.formats` is empty; configure at least one of: appimage, deb");
+        }
+        for format in &formats {
+            if matches!(format, pacor_core::config::LinuxPackageFormat::Rpm) {
+                bail!(
+                    "RPM packaging is not implemented yet; `platforms.linux.formats` supports: appimage, deb"
+                );
+            }
+        }
+        Ok(formats.into_iter().map(BuildGoal::Linux).collect())
+    }
+
+    fn package(&self, app: &BuiltApp, request: &BuildRequest) -> Result<Vec<BuildArtifact>> {
+        let format = match app.goal {
+            BuildGoal::Linux(format) => format,
+            _ => bail!("Linux packager received a non-Linux build goal"),
+        };
 
         pacor_core::packaging::prepare_output_directory(&self.output_dir)?;
-
-        let outputs = formats::build_installers(&self.context(), &command_output_mode)?;
-
-        info!(artifacts = outputs.len(), "Linux packaging finished");
-        Ok(outputs)
-    }
-
-    fn clean(&self) -> Result<()> {
-        if self.flutter_build_path.exists() {
-            pacor_core::packaging::clean_directory_contents(&self.flutter_build_path)?;
-        }
-
-        // `--split-debug-info=tmp/` writes symbols next to the project.
-        let symbols_dir = self.project_root.join("tmp");
-        if symbols_dir.exists() {
-            clean_dir(&symbols_dir)?;
-            debug!(path = %symbols_dir.display(), "Removed split debug symbols");
-        }
-
-        Ok(())
-    }
-
-    fn clean_build_directories(&self) -> &'static [&'static str] {
-        &["build/linux"]
+        let context = self.context(app)?;
+        let output = formats::build_installer(&context, format, &request.command_output)?;
+        Ok(vec![pacor_core::packaging::create_artifact_with_checksum(
+            output,
+        )?])
     }
 
     fn artifact_suffixes(&self) -> &'static [&'static str] {
         &[".AppImage", ".deb", ".rpm"]
-    }
-
-    fn validate(&self) -> Result<()> {
-        let required_tools = ["flutter"];
-        let pubspec_path = self.project_root.join("pubspec.yaml");
-        let linux_dir = self.project_root.join("linux");
-        let required_files = [pubspec_path.as_path(), linux_dir.as_path()];
-
-        pacor_core::packaging::validate_build_environment(
-            "Linux",
-            &required_tools,
-            &required_files,
-            &self.output_dir,
-        )?;
-
-        Ok(())
-    }
-
-    fn project_root(&self) -> &Path {
-        &self.project_root
-    }
-
-    fn flutter_build_path(&self) -> &Path {
-        &self.flutter_build_path
-    }
-}
-
-impl LinuxBuilder<'_> {
-    /// Borrow the resolved inputs the format adapters operate on.
-    fn context(&self) -> formats::LinuxBuildContext<'_> {
-        formats::LinuxBuildContext {
-            app_config: &self.config.app,
-            linux_config: &self.linux_config,
-            flutter_project: &self.flutter_project,
-            project_root: &self.project_root,
-            flutter_build_path: &self.flutter_build_path,
-            output_dir: &self.output_dir,
-            tools_dir: &self.tools_dir,
-            arch: &self.arch,
-            build_mode: self.build_mode,
-        }
     }
 }

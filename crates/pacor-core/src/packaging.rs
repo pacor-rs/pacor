@@ -4,7 +4,6 @@
 //! `CommonBuilderImpl` and an `impl_common_builders!` delegation macro. None of
 //! that carried state, so they are plain functions again.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::error::Result;
@@ -12,7 +11,7 @@ use crate::error::Result;
 use crate::core::arch::Arch;
 use crate::error::{BuildError, Error, PlatformError, ValidationError};
 use crate::platforms::BuildArtifact;
-use crate::utils::command::{CommandOutputMode, execute_flutter_build_command, find_command_path};
+use crate::utils::command::find_command_path;
 use crate::utils::crypto::generate_sha1_checksum_file;
 use crate::utils::fs::clean_dir;
 
@@ -261,21 +260,6 @@ pub fn validate_build_environment(
 
     validate_required_files(required_files.iter().copied())?;
     prepare_output_directory(output_directory)
-}
-
-/// Run `flutter build` with the given arguments.
-pub fn flutter_build(
-    args: &[OsString],
-    project_root: &Path,
-    command_output: &CommandOutputMode,
-    platform: &str,
-) -> Result<()> {
-    execute_flutter_build_command(args, project_root, command_output).map_err(|error| {
-        Error::Build(BuildError::FlutterBuild {
-            output: error.to_string(),
-            platform: platform.to_string(),
-        })
-    })
 }
 
 #[cfg(test)]

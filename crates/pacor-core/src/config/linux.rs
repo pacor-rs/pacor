@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::freedesktop::FreeDesktop;
 
 /// Supported Linux package formats.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum LinuxPackageFormat {
     AppImage,
@@ -41,6 +41,20 @@ impl std::fmt::Display for LinuxPackageFormat {
             Self::Rpm => write!(f, "rpm"),
         }
     }
+}
+
+/// The Linux application icon configuration.
+///
+/// Linux accepts exactly two shapes: one SVG file with a `viewBox` attribute,
+/// or a list of square PNG files whose pixel sizes become hicolor theme
+/// directories. The files are validated and installed by the Linux packager.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum LinuxIcon {
+    /// One scalable SVG icon.
+    Svg(PathBuf),
+    /// Square PNG icons at their native pixel sizes.
+    Png(Vec<PathBuf>),
 }
 
 /// Debian-specific package metadata.
@@ -130,8 +144,9 @@ pub struct LinuxConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop: Option<FreeDesktop>,
 
+    /// Linux application icon: an SVG file or a list of square PNG files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon_directory: Option<PathBuf>,
+    pub icon: Option<LinuxIcon>,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maintainer: Option<String>,
@@ -151,7 +166,7 @@ impl Default for LinuxConfig {
             enabled: true,
             formats: HashSet::from([LinuxPackageFormat::AppImage]),
             desktop: None,
-            icon_directory: None,
+            icon: None,
             maintainer: None,
             deb: None,
         }
@@ -169,10 +184,6 @@ impl LinuxConfig {
 
     pub fn desktop(&self) -> Option<FreeDesktop> {
         self.desktop.clone()
-    }
-
-    pub fn icon_directory(&self) -> Option<&std::path::Path> {
-        self.icon_directory.as_deref()
     }
 
     pub fn maintainer(&self) -> Option<&str> {
@@ -228,5 +239,39 @@ mod tests {
             Some(&PathBuf::from("/scripts/preinst"))
         );
         assert!(config.post_install_script().is_none());
+    }
+
+    #[test]
+    fn a_linux_icon_is_one_svg_path() {
+        let config: LinuxConfig = toml::from_str("icon = \"assets/icon.svg\"").unwrap();
+
+        assert_eq!(
+            config.icon,
+            Some(LinuxIcon::Svg(PathBuf::from("assets/icon.svg")))
+        );
+    }
+
+    #[test]
+    fn a_linux_icon_is_a_list_of_png_paths() {
+        let config: LinuxConfig =
+            toml::from_str("icon = [\"icons/16x16.png\", \"icons/32x32.png\"]").unwrap();
+
+        assert_eq!(
+            config.icon,
+            Some(LinuxIcon::Png(vec![
+                PathBuf::from("icons/16x16.png"),
+                PathBuf::from("icons/32x32.png"),
+            ]))
+        );
+    }
+
+    #[test]
+    fn a_png_list_linux_icon_round_trips_through_toml() {
+        let config: LinuxConfig =
+            toml::from_str("icon = [\"icons/16x16.png\", \"icons/128x128.png\"]").unwrap();
+        let serialized = toml::to_string(&config).unwrap();
+        let reparsed: LinuxConfig = toml::from_str(&serialized).unwrap();
+
+        assert_eq!(reparsed.icon, config.icon);
     }
 }
