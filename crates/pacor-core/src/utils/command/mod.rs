@@ -354,6 +354,48 @@ pub fn find_command_path(command_name: &str) -> Result<Option<std::path::PathBuf
     Ok(None)
 }
 
+/// Controls how external command output is surfaced to the user.
+///
+/// This type lives in the core crate (not in the CLI) because build backends
+/// need it to configure child processes; the CLI only parses it from the
+/// command line.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CommandOutputMode {
+    /// Don't show any command output.
+    #[default]
+    None,
+    /// Show basic command output (stdout/stderr).
+    Normal,
+    /// Show detailed command output.
+    Verbose,
+}
+
+impl std::str::FromStr for CommandOutputMode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "none" => Ok(Self::None),
+            "normal" => Ok(Self::Normal),
+            "verbose" => Ok(Self::Verbose),
+            other => Err(format!(
+                "invalid command output mode `{other}` (expected one of: none, normal, verbose)"
+            )),
+        }
+    }
+}
+
+impl std::fmt::Display for CommandOutputMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value = match self {
+            Self::None => "none",
+            Self::Normal => "normal",
+            Self::Verbose => "verbose",
+        };
+        write!(f, "{value}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -503,47 +545,5 @@ mod tests {
             let result = find_command_path("tasklist");
             assert!(result.is_ok());
         }
-    }
-}
-
-/// Controls how external command output is surfaced to the user.
-///
-/// This type lives in the core crate (not in the CLI) because build backends
-/// need it to configure child processes; the CLI only parses it from the
-/// command line.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum CommandOutputMode {
-    /// Don't show any command output.
-    #[default]
-    None,
-    /// Show basic command output (stdout/stderr).
-    Normal,
-    /// Show detailed command output.
-    Verbose,
-}
-
-impl std::str::FromStr for CommandOutputMode {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "none" => Ok(Self::None),
-            "normal" => Ok(Self::Normal),
-            "verbose" => Ok(Self::Verbose),
-            other => Err(format!(
-                "invalid command output mode `{other}` (expected one of: none, normal, verbose)"
-            )),
-        }
-    }
-}
-
-impl std::fmt::Display for CommandOutputMode {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let value = match self {
-            Self::None => "none",
-            Self::Normal => "normal",
-            Self::Verbose => "verbose",
-        };
-        write!(f, "{value}")
     }
 }
