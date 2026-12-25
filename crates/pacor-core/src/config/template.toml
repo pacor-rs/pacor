@@ -71,7 +71,11 @@ enabled = true
 # formats = ["appimage", "deb", "rpm"]   # rpm is not implemented yet
 formats = ["appimage"]
 # maintainer = "Your Name <you@example.com>"
-# icon_directory = "assets/icons"        # defaults to a downloaded icon set
+# Linux icon: one SVG file with a `viewBox` attribute, or a list of square
+# PNG files at their native pixel sizes (16x16, 32x32, 48x48, 128x128, ...).
+# Without it the downloaded default icon set is used.
+# icon = "assets/icon.svg"
+# icon = ["assets/icons/16x16.png", "assets/icons/32x32.png", "assets/icons/48x48.png"]
 
 # Freedesktop desktop entry. `Categories` decides which application menu the
 # entry appears in. It defaults to ["Utility"] (the "Accessories" menu).
@@ -112,9 +116,9 @@ categories = [{ Main = "Utility" }]
 # ---------------------------------------------------------------------------
 [platforms.windows]
 enabled = true
-# Directory with the Windows installer/shortcut icon: `app.ico` or one .ico file.
-# Without it Flutter keeps the runner icon and Cargo downloads the default.
-# icon_directory = "assets/windows"
+# Installer/shortcut icon: an `.ico` file. Without it Flutter keeps the runner
+# icon and Cargo downloads the default.
+# icon = "assets/app.ico"
 # `nsis` installs per user (no administrator rights needed), `msi` installs per
 # machine below Program Files (and therefore needs them). See docs/MSI.md.
 installer_format = "nsis"      # nsis | msi
@@ -148,9 +152,9 @@ enabled = true
 # Required for a Cargo project: the stable reverse-DNS bundle identifier.
 # Flutter projects without this setting keep the identifier Flutter generated.
 # bundle_identifier = "com.example.myapp"
-# Directory with the macOS icon: `app.icns` or one .icns file. Without it a
-# Flutter bundle keeps its own icon and a Cargo app uses the pinned default.
-# icon_directory = "assets/macos"
+# macOS application icon: an `.icns` file. Without it a Flutter bundle keeps its
+# own icon and a Cargo app uses the pinned default.
+# icon = "assets/app.icns"
 minimum_system_version = "10.14"
 category = "public.app-category.entertainment"
 # Both lay the installer window out with Finder automation, so setting either

@@ -70,17 +70,19 @@ would replace a generated file are errors.
 
 ## Platform requirements
 
-- **Windows** uses `platforms.windows.icon_directory`, a directory containing
-  `app.ico` (or exactly one `.ico`). Without it a Flutter project keeps its
-  runner icon and a Cargo project downloads the `windows/app.ico` default from
-  the tools main branch.
-- **macOS** needs `platforms.macos.bundle_identifier`. Its `platforms.macos.icon_directory`
-  must contain `app.icns` (or exactly one `.icns`). Without it, a Flutter bundle
-  keeps its own icon and a Cargo app downloads the `macos/app.icns` default from the
-  tools main branch. Pacor assembles the `.app`, then runs the normal localization,
-  signing, notarization and DMG steps.
-- **Linux** uses `platforms.linux.icon_directory` as for every other source and
-  falls back to the default icon set already published there.
+- **Windows** takes its installer and shortcut icon from `platforms.windows.icon`,
+  an `.ico` file. Without it a Flutter project keeps its runner icon and a Cargo
+  project downloads the `windows/app.ico` default from the tools main branch.
+- **macOS** needs `platforms.macos.bundle_identifier`. Its `platforms.macos.icon` is
+  an `.icns` file. Without it a Flutter bundle keeps its own icon and a Cargo app
+  downloads the `macos/app.icns` default from the tools main branch. Pacor assembles
+  the `.app`, then runs the normal localization, signing, notarization and DMG steps.
+- **Linux** takes `platforms.linux.icon` as either one SVG file with a `viewBox`
+  attribute or a list of square PNG files. Without it the default icon set is
+  downloaded. The SVG is installed as
+  `usr/share/icons/hicolor/scalable/apps/<name>.svg`; PNGs become
+  `usr/share/icons/hicolor/<size>x<size>/apps/<name>.png` alongside the hicolor
+  `index.theme`. See the configuration template for both accepted shapes.
 
 `pacor clean` removes pacor's artifacts and staging, but does not delete Cargo's
 shared `target/` directory.

@@ -91,6 +91,7 @@ impl<'a> MacOSAppBuilder<'a> {
         if self.macos_config.notarize_credentials.is_some() {
             pacor_core::packaging::find_tool("xcrun", "macOS")?;
         }
+        let _ = self.macos_config.resolve_icon(&self.project_root)?;
         Ok(())
     }
 
@@ -118,17 +119,9 @@ impl<'a> MacOSAppBuilder<'a> {
         Ok(default.filter(|path| path.is_file()).map(Path::to_path_buf))
     }
 
-    /// Resolve an explicitly configured `.icns` icon directory.
+    /// Resolve an explicitly configured `.icns` icon file.
     fn configured_icon(&self) -> Result<Option<PathBuf>> {
-        let Some(directory) = self.macos_config.icon_directory.as_ref() else {
-            return Ok(None);
-        };
-        let directory = if directory.is_absolute() {
-            directory.clone()
-        } else {
-            self.project_root.join(directory)
-        };
-        pacor_core::core::icon::find_native_icon(&directory, "icns", "app.icns").map(Some)
+        self.macos_config.resolve_icon(&self.project_root)
     }
 
     /// Download and cache the macOS default icon from the tools main branch.

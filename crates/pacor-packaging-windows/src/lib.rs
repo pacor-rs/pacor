@@ -102,6 +102,8 @@ impl<'a> WindowsBuilder<'a> {
 
     /// Validate platform-only prerequisites and return the one build goal.
     fn validate_platform(&self) -> Result<()> {
+        let _ = self.windows_config.resolve_icon(&self.project_root)?;
+
         // The WiX toolset is a sizeable download; say so instead of surprising
         // the user in the middle of a build.
         if matches!(self.windows_config.installer_format(), InstallerFormat::Msi)
@@ -222,19 +224,7 @@ impl<'a> WindowsBuilder<'a> {
     }
 
     fn required_icon(&self, payload: &WindowsApp) -> Result<PathBuf> {
-        let configured = match self.windows_config.icon_directory.as_ref() {
-            Some(directory) => {
-                let directory = if directory.is_absolute() {
-                    directory.clone()
-                } else {
-                    self.project_root.join(directory)
-                };
-                Some(pacor_core::core::icon::find_native_icon(
-                    &directory, "ico", "app.ico",
-                )?)
-            }
-            None => None,
-        };
+        let configured = self.windows_config.resolve_icon(&self.project_root)?;
         let icon = match configured {
             Some(icon) => icon,
             None => match payload.installer_icon.as_ref() {

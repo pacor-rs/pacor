@@ -25,7 +25,6 @@ mod archive;
 mod control;
 mod data;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -36,13 +35,13 @@ use pacor_core::core::freedesktop::FreeDesktop;
 use pacor_core::core::source::Resource;
 use pacor_core::utils::fs::{clean_dir, ensure_directory_exists};
 
-use crate::icon::Icon;
+use crate::icon::IconSet;
 
 /// Everything required to build a `.deb`.
 pub struct DebianPackageBuildConfig<'a> {
     pub app_config: &'a AppConfig,
     pub app_executable_name: &'a str,
-    pub additional_icons: &'a BTreeMap<u32, Icon>,
+    pub additional_icons: &'a IconSet,
     pub bundle_root: &'a Path,
     pub resources: &'a [Resource],
     pub output_directory: &'a Path,

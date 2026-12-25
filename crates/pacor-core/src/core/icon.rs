@@ -1,75 +1,53 @@
-//! Resolve a platform-native icon from a configured directory.
+//! Resolve a configured platform-native icon file.
 //!
-//! Linux has a size-indexed icon directory of its own in the Linux backend.
-//! macOS and Windows each expect one native icon file: an `.icns` or `.ico`.
-//! This helper makes that lookup consistent and names every candidate when the
-//! choice is ambiguous.
+//! Windows and macOS each consume exactly one native file: an `.ico` or an
+//! `.icns`. Linux has two shapes of its own and resolves them in its backend.
+//! Keeping the single-file lookup here makes the extension and missing-file
+//! errors agree between every caller and every host.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 
-/// Find the one native icon in `directory`.
+/// Resolve a configured platform-native icon file.
 ///
-/// `preferred_name` (for example `app.icns`) wins when it exists; otherwise the
-/// directory must contain exactly one file with `extension`. The error always
-/// names the directory and the accepted file name.
-pub fn find_native_icon(
-    directory: &Path,
+/// `setting` is the configuration key reported in errors (for example
+/// `platforms.windows.icon`) and `extension` is the required extension without
+/// the leading dot. Relative paths are resolved against `project_root`.
+pub fn resolve_native_icon(
+    project_root: &Path,
+    configured: Option<&Path>,
     extension: &str,
-    preferred_name: &str,
-) -> Result<PathBuf> {
-    if !directory.is_dir() {
+    setting: &str,
+) -> Result<Option<PathBuf>> {
+    let Some(configured) = configured else {
+        return Ok(None);
+    };
+
+    let path = if configured.is_absolute() {
+        configured.to_path_buf()
+    } else {
+        project_root.join(configured)
+    };
+
+    let has_expected_extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case(extension));
+    if !has_expected_extension {
         bail!(
-            "icon directory `{}` does not exist or is not a directory",
-            directory.display()
+            "`{setting}` must point at a .{extension} file: {}",
+            path.display()
+        );
+    }
+    if !path.is_file() {
+        bail!(
+            "`{setting}` points at {} which is not a file",
+            path.display()
         );
     }
 
-    let preferred = directory.join(preferred_name);
-    if preferred.is_file() {
-        return Ok(preferred);
-    }
-
-    let wanted = extension.to_ascii_lowercase();
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    for entry in fs::read_dir(directory)
-        .with_context(|| format!("failed to read icon directory `{}`", directory.display()))?
-    {
-        let path = entry?.path();
-        if !path.is_file() {
-            continue;
-        }
-        if path
-            .extension()
-            .and_then(|value| value.to_str())
-            .is_some_and(|value| value.eq_ignore_ascii_case(&wanted))
-        {
-            candidates.push(path);
-        }
-    }
-    candidates.sort();
-
-    match candidates.as_slice() {
-        [one] => Ok(one.clone()),
-        [] => bail!(
-            "no `.{}` icon found in `{}` (expected `{}` or one file with that extension)",
-            extension,
-            directory.display(),
-            preferred_name
-        ),
-        many => bail!(
-            "several `.{}` icons found in `{}`; choose one by naming it `{}` ({})",
-            extension,
-            directory.display(),
-            preferred_name,
-            many.iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
+    Ok(Some(path))
 }
 
 #[cfg(test)]
@@ -77,41 +55,82 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_conventional_name_wins_among_several_icons() {
+    fn a_relative_icon_is_resolved_against_the_project_root() {
         let temp = tempfile::tempdir().unwrap();
-        std::fs::write(temp.path().join("other.icns"), b"other").unwrap();
-        std::fs::write(temp.path().join("app.icns"), b"app").unwrap();
+        let icon = temp.path().join("icons/app.ico");
+        std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        std::fs::write(&icon, b"icon").unwrap();
+
+        let resolved = resolve_native_icon(
+            temp.path(),
+            Some(Path::new("icons/app.ico")),
+            "ico",
+            "platforms.windows.icon",
+        )
+        .unwrap();
+
+        assert_eq!(resolved, Some(icon));
+    }
+
+    #[test]
+    fn an_absolute_icon_is_accepted_and_the_extension_is_case_insensitive() {
+        let temp = tempfile::tempdir().unwrap();
+        let icon = temp.path().join("App.ICNS");
+        std::fs::write(&icon, b"icon").unwrap();
+
+        let resolved = resolve_native_icon(
+            Path::new("/unrelated"),
+            Some(&icon),
+            "icns",
+            "platforms.macos.icon",
+        )
+        .unwrap();
+
+        assert_eq!(resolved, Some(icon));
+    }
+
+    #[test]
+    fn no_configured_icon_resolves_to_none() {
         assert_eq!(
-            find_native_icon(temp.path(), "icns", "app.icns").unwrap(),
-            temp.path().join("app.icns")
+            resolve_native_icon(Path::new("/project"), None, "ico", "platforms.windows.icon",)
+                .unwrap(),
+            None
         );
     }
 
     #[test]
-    fn a_single_icon_with_any_name_is_accepted() {
-        let temp = tempfile::tempdir().unwrap();
-        std::fs::write(temp.path().join("My App.ICO"), b"icon").unwrap();
-        assert_eq!(
-            find_native_icon(temp.path(), "ico", "app.ico").unwrap(),
-            temp.path().join("My App.ICO")
-        );
+    fn a_missing_icon_names_the_setting_and_path() {
+        let error = resolve_native_icon(
+            Path::new("/project"),
+            Some(Path::new("icons/missing.ico")),
+            "ico",
+            "platforms.windows.icon",
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("platforms.windows.icon"), "{error}");
+        assert!(error.contains("missing.ico"), "{error}");
+        assert!(error.contains("not a file"), "{error}");
     }
 
     #[test]
-    fn an_ambiguous_or_missing_icon_is_an_error_that_names_the_directory() {
+    fn the_wrong_extension_names_the_expected_format() {
         let temp = tempfile::tempdir().unwrap();
-        let missing = find_native_icon(temp.path(), "icns", "app.icns").unwrap_err();
-        assert!(
-            missing
-                .to_string()
-                .contains(&temp.path().display().to_string())
-        );
+        let icon = temp.path().join("icon.png");
+        std::fs::write(&icon, b"icon").unwrap();
 
-        std::fs::write(temp.path().join("one.ico"), b"").unwrap();
-        std::fs::write(temp.path().join("two.ico"), b"").unwrap();
-        let ambiguous = find_native_icon(temp.path(), "ico", "app.ico").unwrap_err();
-        let message = ambiguous.to_string();
-        assert!(message.contains("one.ico"), "{message}");
-        assert!(message.contains("two.ico"), "{message}");
+        let error = resolve_native_icon(
+            temp.path(),
+            Some(Path::new("icon.png")),
+            "icns",
+            "platforms.macos.icon",
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("platforms.macos.icon"), "{error}");
+        assert!(error.contains(".icns"), "{error}");
+        assert!(error.contains("icon.png"), "{error}");
     }
 }

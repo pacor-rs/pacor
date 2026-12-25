@@ -88,6 +88,9 @@ impl TargetPackager for LinuxBuilder<'_> {
         _source: &dyn pacor_core::core::source::ProjectSource,
         _request: &BuildRequest,
     ) -> Result<Vec<BuildGoal>> {
+        if let Some(icon) = self.linux_config.icon.as_ref() {
+            icons::resolve_configured_icons(icon, &self.project_root)?;
+        }
         let formats = formats::sorted_formats(&self.linux_config);
         if formats.is_empty() {
             bail!("`platforms.linux.formats` is empty; configure at least one of: appimage, deb");

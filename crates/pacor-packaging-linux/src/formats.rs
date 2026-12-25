@@ -3,7 +3,6 @@
 //! The crate receives an already-built application; this module only adds the
 //! Linux files (desktop entry, icons, resources) and drives the selected formats.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
@@ -15,7 +14,7 @@ use pacor_core::utils::command::CommandOutputMode;
 
 use crate::appimage::{AppImageBuildConfig, AppImageBuilder};
 use crate::deb::{DebianPackageBuildConfig, DebianPackageBuilder};
-use crate::icon::Icon;
+use crate::icon::{Icon, IconSet};
 use crate::{desktop, icons};
 
 /// Resolved inputs shared by every Linux package format.
@@ -49,7 +48,7 @@ pub(crate) fn build_installer(
     }
 
     let icons = icons::search_icons(
-        context.linux_config.icon_directory(),
+        context.linux_config.icon.as_ref(),
         context.tools_dir,
         context.project_root,
     )?;
@@ -103,7 +102,7 @@ pub(crate) fn sorted_formats(linux_config: &LinuxConfig) -> Vec<LinuxPackageForm
 fn build_appimage(
     context: &LinuxBuildContext<'_>,
     primary_icon: &Icon,
-    icons: &BTreeMap<u32, Icon>,
+    icons: &IconSet,
     mut desktop_entry: pacor_core::core::freedesktop::FreeDesktop,
     command_output_mode: &CommandOutputMode,
 ) -> Result<PathBuf> {
@@ -143,7 +142,7 @@ fn build_appimage(
 /// Build a Debian package.
 fn build_deb(
     context: &LinuxBuildContext<'_>,
-    icons: &BTreeMap<u32, Icon>,
+    icons: &IconSet,
     desktop_entry: pacor_core::core::freedesktop::FreeDesktop,
 ) -> Result<PathBuf> {
     info!("Starting Debian package build");

@@ -111,6 +111,7 @@ Linux、Windows 通用；只有 `--target` 选中的段会被使用。各平台�
 同时提示可用 `pacor init` 生成；pacor 不认识的键同样是错误——写错一个键会直接加载失败，
 而不是静默退回默认值。执行 `pacor init` 可生成完整注释模板，或查看参考模板
 [`crates/pacor-core/src/config/template.toml`](crates/pacor-core/src/config/template.toml)。
+各平台的图标路径与 Linux 的 hicolor 目录结构见 [docs/ICONS.md](docs/ICONS.md)。
 精简示例：
 
 ```toml

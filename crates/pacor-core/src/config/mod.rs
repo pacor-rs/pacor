@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 pub use android::{AndroidConfig, AndroidPackageFormat};
 pub use app::{AppConfig, AppMetadata};
 pub use build::{BuildMode, BuildOptions};
-pub use linux::{DebianConfig, LinuxConfig, LinuxPackageFormat};
+pub use linux::{DebianConfig, LinuxConfig, LinuxIcon, LinuxPackageFormat};
 pub use macos::MacOSBuildConfig;
 pub use project::{CargoConfig, ProjectConfig, ProjectKindSetting, ResourceSpec};
 pub use windows::{InstallerFormat, WindowsConfig};

@@ -355,19 +355,8 @@ impl ProjectSource for FlutterSource<'_> {
                     &files,
                     &output_dir,
                 )?;
-                if let Some(directory) = self
-                    .config
-                    .platforms
-                    .windows
-                    .as_ref()
-                    .and_then(|config| config.icon_directory.as_ref())
-                {
-                    let directory = if directory.is_absolute() {
-                        directory.clone()
-                    } else {
-                        self.project_root.join(directory)
-                    };
-                    pacor_core::core::icon::find_native_icon(&directory, "ico", "app.ico")?;
+                if let Some(windows) = self.config.platforms.windows.as_ref() {
+                    let _ = windows.resolve_icon(&self.project_root)?;
                 }
             }
             Platform::Android => {

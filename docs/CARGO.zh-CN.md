@@ -63,14 +63,17 @@ source 路径就是 destination。destination 是平台资源根下的路径，�
 
 ## 平台要求
 
-- **Windows** 使用 `platforms.windows.icon_directory`：目录内有 `app.ico`（或恰好一个
-  `.ico`）。没有配置时 Flutter 项目保留 runner 图标，Cargo 项目下载来自 tools main
-  分支的 `windows/app.ico` 默认图标。
-- **macOS** 需要 `platforms.macos.bundle_identifier`。它的 `platforms.macos.icon_directory`
-  应包含 `app.icns`（或恰好一个 `.icns`）。没有配置时，Flutter bundle 保留自己的图标，
-  Cargo 应用下载来自 tools main 分支的 `macos/app.icns` 默认图标。Pacor 用可执行文件和资源组装 `.app`，
+- **Windows** 的安装包与快捷方式图标取自 `platforms.windows.icon`（一个 `.ico` 文件）。
+  未配置时 Flutter 项目保留 runner 图标，Cargo 项目下载来自 tools main 分支的
+  `windows/app.ico` 默认图标。
+- **macOS** 需要 `platforms.macos.bundle_identifier`。它的 `platforms.macos.icon` 是
+  一个 `.icns` 文件。未配置时 Flutter bundle 保留自己的图标，Cargo 应用下载来自
+  tools main 分支的 `macos/app.icns` 默认图标。Pacor 用可执行文件和资源组装 `.app`，
   再走正常的本地化、签名、公证与 DMG 流程。
-- **Linux** 与其他来源一样使用 `platforms.linux.icon_directory`，未配置时使用已经发布的
-  默认图标集。
+- **Linux** 的 `platforms.linux.icon` 可以是单个带 `viewBox` 属性的 SVG 文件，也可以
+  是一组宽高一致的 PNG 文件。未配置时下载默认图标集。SVG 安装到
+  `usr/share/icons/hicolor/scalable/apps/<name>.svg`；PNG 按像素尺寸安装到
+  `usr/share/icons/hicolor/<size>x<size>/apps/<name>.png`，并写入 hicolor 的
+  `index.theme`。两种配置写法见配置模板。
 
 `pacor clean` 删除 pacor 的产物和暂存，但不会删除 Cargo 共享的 `target/` 目录。

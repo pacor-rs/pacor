@@ -42,6 +42,8 @@ GitHub 镜像相关环境变量见 [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIAB
 enabled = true
 installer_format = "nsis"        # nsis | msi
 build_portable = true
+# 图标（可选）：用于安装包和快捷方式的单个 .ico 文件。
+# icon = "icons/windows/icon.ico"
 # 签名相关（可选）
 # signing_tool_path = "C:/Program Files (x86)/Windows Kits/10/bin/10.0.22621.0/x64/signtool.exe"
 # certificate_path = "cert.pfx"
@@ -51,6 +53,9 @@ build_portable = true
 # msi_upgrade_code = "{11223344-5566-7788-99AA-BBCCDDEEFF00}"
 # msi_codepage = 65001
 ```
+
+`platforms.windows.icon` 指向一个 `.ico` 文件。未配置时 Flutter 项目保留 runner 图标，
+Cargo 项目下载固定的 `windows/app.ico` 默认图标。
 
 ## MSI 安装包
 

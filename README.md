@@ -127,6 +127,8 @@ back to a default. Run
 `pacor init` to generate a fully commented template, or read the reference
 template at
 [`crates/pacor-core/src/config/template.toml`](crates/pacor-core/src/config/template.toml).
+Platform-specific icon paths and the Linux hicolor layout are described in
+[docs/ICONS.md](docs/ICONS.md).
 A trimmed example:
 
 ```toml

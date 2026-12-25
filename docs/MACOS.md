@@ -52,6 +52,7 @@ enabled = true
 minimum_system_version = "10.14"
 category = "public.app-category.entertainment"
 # bundle_identifier = "com.example.myapp"
+# icon = "assets/app.icns"
 # dmg_background = "assets/dmg-background.png"
 # dmg_window_size = [500, 350]
 # codesign_identity = "Developer ID Application: ..."
@@ -63,6 +64,7 @@ category = "public.app-category.entertainment"
 | --- | --- |
 | `enabled` | Whether `--target macos` builds anything; `false` fails with `Platform not enabled: macOS` |
 | `bundle_identifier` | Written into the built `Info.plist` as `CFBundleIdentifier`. Without it the identifier Flutter generated stays |
+| `icon` | The `.icns` application icon. Without it a Flutter bundle keeps its own icon and a Cargo app downloads the default |
 | `minimum_system_version` | `LSMinimumSystemVersion`; default `10.14`, which is what Flutter's own macOS template targets |
 | `category` | `LSApplicationCategoryType`, an App Store category identifier; default `public.app-category.entertainment` |
 | `dmg_background` | Background image of the installer window. Unset by default |

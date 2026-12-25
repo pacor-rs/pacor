@@ -47,6 +47,7 @@ enabled = true
 minimum_system_version = "10.14"
 category = "public.app-category.entertainment"
 # bundle_identifier = "com.example.myapp"
+# icon = "assets/app.icns"
 # dmg_background = "assets/dmg-background.png"
 # dmg_window_size = [500, 350]
 # codesign_identity = "Developer ID Application: ..."
@@ -58,6 +59,7 @@ category = "public.app-category.entertainment"
 | --- | --- |
 | `enabled` | `--target macos` 是否构建；为 `false` 时以 `Platform not enabled: macOS` 失败 |
 | `bundle_identifier` | 作为 `CFBundleIdentifier` 写入构建产出的 `Info.plist`；不设则保留 Flutter 生成的标识 |
+| `icon` | 应用图标（`.icns` 文件）；不设时 Flutter bundle 保留自己的图标，Cargo 应用下载默认图标 |
 | `minimum_system_version` | `LSMinimumSystemVersion`；默认 `10.14`，与 Flutter 自带 macOS 模板一致 |
 | `category` | `LSApplicationCategoryType`，App Store 分类标识；默认 `public.app-category.entertainment` |
 | `dmg_background` | 安装窗口的背景图；默认不设 |

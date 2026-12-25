@@ -12,7 +12,6 @@ mod appdir;
 mod output;
 mod tool;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -22,14 +21,14 @@ use pacor_core::core::freedesktop::FreeDesktop;
 use pacor_core::core::source::Resource;
 use pacor_core::utils::command::CommandOutputMode;
 
-use crate::icon::Icon;
+use crate::icon::{Icon, IconSet};
 
 /// Everything required to build an AppImage.
 pub struct AppImageBuildConfig<'a> {
     pub app_display_name: &'a str,
     pub app_executable_name: &'a str,
     pub primary_icon: &'a Icon,
-    pub additional_icons: &'a BTreeMap<u32, Icon>,
+    pub additional_icons: &'a IconSet,
     pub bundle_root: &'a Path,
     pub resources: &'a [Resource],
     pub tools_directory: &'a Path,
@@ -74,7 +73,7 @@ impl<'a> AppImageBuilder<'a> {
         app_dir.write_apprun(self.config.app_executable_name)?;
         app_dir.install_icons(
             self.config.app_executable_name,
-            self.config.additional_icons.values(),
+            self.config.additional_icons,
         )?;
         app_dir.link_primary_icon(self.config.app_executable_name, self.config.primary_icon)?;
 

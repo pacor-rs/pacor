@@ -152,25 +152,10 @@ impl<'a> CargoSource<'a> {
     }
 
     fn windows_icon(&self) -> Result<Option<PathBuf>> {
-        let Some(directory) = self
-            .config
-            .platforms
-            .windows
-            .as_ref()
-            .and_then(|config| config.icon_directory.as_ref())
-        else {
+        let Some(config) = self.config.platforms.windows.as_ref() else {
             return Ok(None);
         };
-        let directory = self.resolve_project_path(directory);
-        pacor_core::core::icon::find_native_icon(&directory, "ico", "app.ico").map(Some)
-    }
-
-    fn resolve_project_path(&self, path: &Path) -> PathBuf {
-        if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            self.project_root.join(path)
-        }
+        config.resolve_icon(&self.project_root)
     }
 }
 

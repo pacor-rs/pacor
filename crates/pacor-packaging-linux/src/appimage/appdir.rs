@@ -23,7 +23,7 @@ use pacor_core::utils::fs::{
     copy_dir, create_symlink, ensure_directory_exists, write_executable_file,
 };
 
-use crate::icon::{Icon, hicolor_relative_dir, install_icons_to_hicolor_dir};
+use crate::icon::{Icon, IconSet, hicolor_relative_dir, install_icons_to_hicolor_dir};
 
 /// A staged AppDir.
 ///
@@ -111,11 +111,7 @@ impl AppDir {
     }
 
     /// Install icons into the AppDir's hicolor theme tree.
-    pub(super) fn install_icons(
-        &self,
-        app_name: &str,
-        icons: std::collections::btree_map::Values<'_, u32, Icon>,
-    ) -> Result<()> {
+    pub(super) fn install_icons(&self, app_name: &str, icons: &IconSet) -> Result<()> {
         let hicolor_dir = self.path.join("usr/share/icons/hicolor");
         ensure_directory_exists(&hicolor_dir)?;
 
@@ -233,14 +229,11 @@ mod tests {
         let source = temp.path().join("32x32.png");
         fs::write(&source, "png").unwrap();
 
-        let primary = Icon::new(32, source, IconFormat::Png);
-        let icons = BTreeMap::from([(
-            32,
-            Icon::new(32, temp.path().join("32x32.png"), IconFormat::Png),
-        )]);
+        let primary = Icon::png(32, source.clone());
+        let icons = IconSet::from_png(BTreeMap::from([(32, Icon::png(32, source))]));
 
         let app_dir = AppDir::create("demo").unwrap();
-        app_dir.install_icons("demo", icons.values()).unwrap();
+        app_dir.install_icons("demo", &icons).unwrap();
         app_dir.link_primary_icon("demo", &primary).unwrap();
 
         assert!(
@@ -262,6 +255,43 @@ mod tests {
             "the link has to be relative to the AppDir itself"
         );
         assert!(link.exists(), "and it has to resolve inside the AppDir");
+        assert!(
+            app_dir
+                .path()
+                .join("usr/share/icons/hicolor/index.theme")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn a_scalable_svg_is_installed_and_linked_in_scalable_apps() {
+        let temp = TempDir::new().unwrap();
+        let source = temp.path().join("icon.svg");
+        fs::write(&source, "<svg viewBox=\"0 0 24 24\"/>").unwrap();
+        let primary = Icon::svg(source.clone());
+        assert_eq!(primary.format(), IconFormat::Svg);
+        let icons = IconSet::from_svg(Icon::svg(source));
+
+        let app_dir = AppDir::create("demo").unwrap();
+        app_dir.install_icons("demo", &icons).unwrap();
+        app_dir.link_primary_icon("demo", &primary).unwrap();
+
+        assert!(
+            app_dir
+                .path()
+                .join("usr/share/icons/hicolor/scalable/apps/demo.svg")
+                .is_file()
+        );
+        assert_eq!(
+            fs::read_link(app_dir.path().join("demo.svg")).unwrap(),
+            Path::new("usr")
+                .join("share")
+                .join("icons")
+                .join("hicolor")
+                .join("scalable")
+                .join("apps")
+                .join("demo.svg")
+        );
     }
 
     #[test]

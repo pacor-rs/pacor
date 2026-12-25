@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 /// macOS platform configuration
@@ -29,14 +30,13 @@ pub struct MacOSBuildConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
 
-    /// Directory containing the macOS application icon.
+    /// macOS application icon (an `.icns` file).
     ///
-    /// An `app.icns` file wins; otherwise the directory must hold exactly one
-    /// `.icns` file. Relative paths are resolved against the project root. When
-    /// neither this nor a Flutter bundle's own icon is available, the pinned
-    /// macOS default icon is downloaded.
+    /// Relative paths are resolved against the project root. When this is not
+    /// set, a Flutter bundle keeps its own icon and a Cargo app downloads the
+    /// pinned macOS default icon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon_directory: Option<PathBuf>,
+    pub icon: Option<PathBuf>,
 
     /// macOS DMG background image
     ///
@@ -77,6 +77,18 @@ pub struct MacOSBuildConfig {
     pub notarize_credentials: Option<String>,
 }
 
+impl MacOSBuildConfig {
+    /// Resolve the configured macOS application icon against `project_root`.
+    pub fn resolve_icon(&self, project_root: &Path) -> Result<Option<PathBuf>> {
+        crate::core::icon::resolve_native_icon(
+            project_root,
+            self.icon.as_deref(),
+            "icns",
+            "platforms.macos.icon",
+        )
+    }
+}
+
 impl Default for MacOSBuildConfig {
     fn default() -> Self {
         Self {
@@ -84,7 +96,7 @@ impl Default for MacOSBuildConfig {
             bundle_identifier: None,
             minimum_system_version: Some("10.14".to_string()),
             category: Some("public.app-category.entertainment".to_string()),
-            icon_directory: None,
+            icon: None,
             dmg_background: None,
             dmg_window_size: None,
             codesign_identity: None,
@@ -106,5 +118,28 @@ mod tests {
 
         assert_eq!(config.dmg_window_size, None);
         assert_eq!(config.dmg_background, None);
+    }
+
+    #[test]
+    fn a_single_icns_icon_is_resolved_against_the_project_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let icon = temp.path().join("icons/app.icns");
+        std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        std::fs::write(&icon, b"icon").unwrap();
+        let config: MacOSBuildConfig = toml::from_str("icon = \"icons/app.icns\"").unwrap();
+
+        assert_eq!(config.resolve_icon(temp.path()).unwrap(), Some(icon));
+    }
+
+    #[test]
+    fn a_macos_icon_must_be_an_icns_file() {
+        let config: MacOSBuildConfig = toml::from_str("icon = \"icons/app.ico\"").unwrap();
+
+        let error = config
+            .resolve_icon(Path::new("/project"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("platforms.macos.icon"), "{error}");
+        assert!(error.contains(".icns"), "{error}");
     }
 }

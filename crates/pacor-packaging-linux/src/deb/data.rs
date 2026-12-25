@@ -15,7 +15,6 @@
 //! usr/share/doc/<app>/copyright          # copyright
 //! ```
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::{fs, path::PathBuf};
 
@@ -26,7 +25,7 @@ use pacor_core::core::freedesktop::FreeDesktop;
 use pacor_core::core::source::Resource;
 use pacor_core::utils::fs::{copy_dir, ensure_directory_exists, package_relative_path};
 
-use crate::icon::{Icon, install_icons_to_hicolor_dir};
+use crate::icon::{IconSet, install_icons_to_hicolor_dir};
 
 /// Subdirectory of the package's `usr/` that receives the Flutter bundle's `lib/`.
 ///
@@ -53,7 +52,7 @@ pub(super) struct DataContext<'a> {
     pub(super) bundle_root: &'a Path,
     pub(super) resources: &'a [Resource],
     pub(super) desktop: &'a FreeDesktop,
-    pub(super) icons: &'a BTreeMap<u32, Icon>,
+    pub(super) icons: &'a IconSet,
     /// Extra `source -> target` file mappings from the configuration.
     pub(super) extra_files: &'a std::collections::HashMap<PathBuf, PathBuf>,
 }
@@ -165,11 +164,7 @@ fn install_icons(data_root: &Path, context: &DataContext<'_>) -> Result<()> {
     // The desktop entry names the icon after the executable, so the files have to
     // carry that same name: `package_name` is hyphenated for `dpkg`, and an icon it
     // points at does not exist.
-    install_icons_to_hicolor_dir(
-        context.executable_name,
-        &hicolor_dir,
-        context.icons.values(),
-    )?;
+    install_icons_to_hicolor_dir(context.executable_name, &hicolor_dir, context.icons)?;
 
     debug!(directory = %hicolor_dir.display(), "Icons installed");
     Ok(())
@@ -264,7 +259,7 @@ mod tests {
 
         let app_config = app_config();
         let desktop = FreeDesktop::default();
-        let icons = BTreeMap::new();
+        let icons = IconSet::default();
         let extra = HashMap::new();
         let context = DataContext {
             app_config: &app_config,
@@ -305,7 +300,7 @@ mod tests {
 
         let app_config = app_config();
         let desktop = FreeDesktop::default();
-        let icons = BTreeMap::new();
+        let icons = IconSet::default();
         let extra = HashMap::new();
         let context = DataContext {
             app_config: &app_config,
@@ -340,7 +335,7 @@ mod tests {
 
         let app_config = app_config();
         let desktop = FreeDesktop::default();
-        let icons = BTreeMap::new();
+        let icons = IconSet::default();
         let extra = HashMap::new();
         let context = DataContext {
             app_config: &app_config,
@@ -385,7 +380,7 @@ mod tests {
 
         let app_config = app_config();
         let desktop = FreeDesktop::default();
-        let icons = BTreeMap::new();
+        let icons = IconSet::default();
         let extra = HashMap::new();
         let context = DataContext {
             app_config: &app_config,
@@ -421,7 +416,7 @@ mod tests {
 
         let app_config = app_config();
         let desktop = FreeDesktop::default();
-        let icons = BTreeMap::new();
+        let icons = IconSet::default();
         let extra = HashMap::from([(source, PathBuf::from("../../escaped.txt"))]);
         let context = DataContext {
             app_config: &app_config,
@@ -455,7 +450,7 @@ mod tests {
 
         let app_config = app_config();
         let desktop = FreeDesktop::default();
-        let icons = BTreeMap::new();
+        let icons = IconSet::default();
         let extra = HashMap::from([(source, PathBuf::from("/usr/share/doc/demo/LICENSE"))]);
         let context = DataContext {
             app_config: &app_config,

@@ -49,6 +49,8 @@ The installer's behaviour is defined by a pinned NSIS template and currently inc
 enabled = true
 installer_format = "nsis"        # nsis | msi
 build_portable = true
+# Icon (optional): one .ico file for the installer and shortcuts.
+# icon = "icons/windows/icon.ico"
 # Signing (optional)
 # signing_tool_path = "C:/Program Files (x86)/Windows Kits/10/bin/10.0.22621.0/x64/signtool.exe"
 # certificate_path = "cert.pfx"
@@ -58,6 +60,9 @@ build_portable = true
 # msi_upgrade_code = "{11223344-5566-7788-99AA-BBCCDDEEFF00}"
 # msi_codepage = 65001
 ```
+
+`platforms.windows.icon` points at one `.ico` file. Without it a Flutter project keeps
+its runner icon and a Cargo project downloads the pinned `windows/app.ico` default.
 
 ## MSI installer
 
