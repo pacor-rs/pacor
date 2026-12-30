@@ -8,15 +8,14 @@ members = [
   "crates/pacor-packaging-linux",
   "crates/pacor-packaging-macos",
   "crates/pacor-packaging-windows",
-  "crates/pacor-source-flutter",
   "crates/pacor-source-cargo",
+  "crates/pacor-source-flutter",
 ]
 
 [workspace.package]
 version = "0.1.0-alpha.3"
-authors = ["thep0y"]
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 description = "Cross-platform packaging tool for Flutter and Cargo desktop applications."
 repository = "https://github.com/pacor-rs/pacor"
 license = "MIT"
@@ -77,14 +76,18 @@ tracing-subscriber = {
 
 # Platform / filesystem
 dirs = { version = "6", default-features = false }
-tempfile = { version = "3", default-features = false, features = ["getrandom"] }
 temp-env = "0"
+tempfile = { version = "3", default-features = false, features = ["getrandom"] }
 
 # Pure-Rust zlib backend: avoids a C toolchain for the target, which lets CI
 # cross-check the other platforms from Linux. See docs in README (Development).
-flate2 = { version = "1", default-features = false, features = [
+flate2 = {
+  version = "1",
+  default-features = false,
+  features = [
     "zlib-rs",
-] }
+  ]
+}
 tar = { version = "0", default-features = false }
 # Networking / archives
 # `ureq` is declared per target in the crate that uses it rather than pinned here:
@@ -105,8 +108,8 @@ pacor-packaging-android = { path = "crates/pacor-packaging-android" }
 pacor-packaging-linux = { path = "crates/pacor-packaging-linux" }
 pacor-packaging-macos = { path = "crates/pacor-packaging-macos" }
 pacor-packaging-windows = { path = "crates/pacor-packaging-windows" }
-pacor-source-flutter = { path = "crates/pacor-source-flutter" }
 pacor-source-cargo = { path = "crates/pacor-source-cargo" }
+pacor-source-flutter = { path = "crates/pacor-source-flutter" }
 
 [profile.release]
 opt-level = "z"  # z level is the smallest

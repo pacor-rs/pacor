@@ -1,21 +1,21 @@
-[lib]
-# Docs contain installer scripts / platform snippets, not Rust examples.
-doctest = false
-
 [package]
 name = "pacor-packaging-windows"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description = "Windows (NSIS/MSI/portable ZIP) packaging backends for pacor."
+repository.workspace = true
+license.workspace = true
+
+[lib]
+# Docs contain installer scripts / platform snippets, not Rust examples.
+doctest = false
 
 [dependencies]
-pacor-core.workspace = true
 anyhow.workspace = true
-tracing.workspace = true
+pacor-core.workspace = true
 tempfile.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

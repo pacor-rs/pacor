@@ -2,31 +2,31 @@
 name = "pacor"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[features]
+log-line-number = []
+
+[lib]
+doctest = false
+name = "pacor"
 
 [[bin]]
 name = "pacor"
 path = "src/main.rs"
 
-[lib]
-name = "pacor"
-doctest = false
-
 [dependencies]
-pacor-core.workspace = true
-pacor-packaging.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 colored.workspace = true
+pacor-core.workspace = true
+pacor-packaging.workspace = true
+toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-
-[features]
-log-line-number = []

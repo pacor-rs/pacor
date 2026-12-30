@@ -1,24 +1,24 @@
-[lib]
-# Docs contain installer scripts / platform snippets, not Rust examples.
-doctest = false
-
 [package]
 name = "pacor-packaging-android"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description = "Android (APK/AAB) packaging backend for pacor."
+repository.workspace = true
+license.workspace = true
+
+[lib]
+# Docs contain installer scripts / platform snippets, not Rust examples.
+doctest = false
 
 [dependencies]
-pacor-core.workspace = true
 anyhow.workspace = true
+pacor-core.workspace = true
 tracing.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
-temp-env.workspace = true
-toml.workspace = true
 pacor-source-flutter.workspace = true
+temp-env.workspace = true
+tempfile.workspace = true
+toml.workspace = true

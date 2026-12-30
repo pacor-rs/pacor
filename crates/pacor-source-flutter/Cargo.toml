@@ -1,21 +1,21 @@
-[lib]
-doctest = false
-
 [package]
 name = "pacor-source-flutter"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description = "Flutter project source for pacor: metadata, build commands and build output."
+repository.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
 
 [dependencies]
-pacor-core.workspace = true
 anyhow.workspace = true
-tracing.workspace = true
+pacor-core.workspace = true
 serde.workspace = true
 serde_yaml.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

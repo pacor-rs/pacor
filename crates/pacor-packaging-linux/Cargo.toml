@@ -1,26 +1,26 @@
-[lib]
-# Docs contain installer scripts / platform snippets, not Rust examples.
-doctest = false
-
 [package]
 name = "pacor-packaging-linux"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description = "Linux (AppImage/DEB) packaging backends for pacor."
+repository.workspace = true
+license.workspace = true
+
+[lib]
+# Docs contain installer scripts / platform snippets, not Rust examples.
+doctest = false
 
 [dependencies]
-pacor-core.workspace = true
 anyhow.workspace = true
-tracing.workspace = true
-tempfile.workspace = true
-flate2.workspace = true
-tar.workspace = true
-walkdir.workspace = true
-md5.workspace = true
 ar.workspace = true
+flate2.workspace = true
+md5.workspace = true
+pacor-core.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+walkdir.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

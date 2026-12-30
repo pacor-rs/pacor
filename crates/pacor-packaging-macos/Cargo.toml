@@ -1,23 +1,23 @@
-[lib]
-# Docs contain installer scripts / platform snippets, not Rust examples.
-doctest = false
-
 [package]
 name = "pacor-packaging-macos"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description = "macOS (app/DMG) packaging backends for pacor."
+repository.workspace = true
+license.workspace = true
+
+[lib]
+# Docs contain installer scripts / platform snippets, not Rust examples.
+doctest = false
 
 [dependencies]
-pacor-core.workspace = true
 anyhow.workspace = true
+pacor-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tracing.workspace = true
 tempfile.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

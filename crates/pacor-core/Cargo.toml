@@ -1,29 +1,36 @@
-[lib]
-doctest = false
-
 [package]
 name = "pacor-core"
 version.workspace = true
 edition.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
+rust-version.workspace = true
 description = "Core domain model, configuration and shared infrastructure for pacor."
+repository.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
 
 [dependencies]
 anyhow.workspace = true
-thiserror.workspace = true
-serde.workspace = true
-toml.workspace = true
-tracing.workspace = true
 dirs.workspace = true
-tempfile.workspace = true
-walkdir.workspace = true
-zip.workspace = true
 flate2.workspace = true
-tar.workspace = true
+serde.workspace = true
 sha1.workspace = true
 sha2.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+walkdir.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+temp-env.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 
 # `ureq` is declared per target rather than in [workspace.dependencies], because the
 # TLS backend is the one dependency where the platforms genuinely differ.
@@ -37,11 +44,4 @@ sha2.workspace = true
 # Windows and macOS keep `native-tls`: Schannel and Security.framework, no C toolchain,
 # and platform verification is what they do anyway.
 [target.'cfg(target_os = "linux")'.dependencies]
-ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
-
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-ureq = { version = "3", default-features = false, features = ["native-tls"] }
-
-[dev-dependencies]
-tempfile.workspace = true
-temp-env.workspace = true
+ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls"] }
