@@ -9,7 +9,10 @@ use anyhow::Result;
 use pacor_core::error::{BuildError, Error};
 use pacor_core::packaging::windows_version;
 use pacor_core::utils::template::render_template;
-use pacor_core::{config::AppConfig, i18n::Locale};
+use pacor_core::{
+    config::{AppConfig, NsisInstallMode},
+    i18n::Locale,
+};
 
 /// Returns the NSIS language code for a locale.
 ///
@@ -68,6 +71,9 @@ pub(super) struct NSISGenerator<'a> {
     /// Application configuration containing metadata and localization info
     pub(super) app_config: &'a AppConfig,
 
+    /// Whether the rendered installer installs per user or per machine
+    pub(super) install_mode: NsisInstallMode,
+
     /// Application name (used as fallback for localized names)
     pub(super) app_name: &'a str,
 
@@ -124,6 +130,42 @@ fn nsis_escape(value: &str) -> String {
 }
 
 impl<'a> NSISGenerator<'a> {
+    /// Default `$INSTDIR` for the selected install mode.
+    ///
+    /// The template resolves this in `.onInit`, after `SetRegView 64`, because
+    /// `InstallDirRegKey` ignores the registry view and would read the 32-bit
+    /// view of a per-machine installation.
+    fn default_install_dir(&self) -> &'static str {
+        match self.install_mode {
+            NsisInstallMode::User => r"$LOCALAPPDATA\${APP_NAME}",
+            NsisInstallMode::Machine => r"$PROGRAMFILES64\${APP_NAME}",
+        }
+    }
+
+    /// Requested execution level embedded in the installer and uninstaller.
+    fn execution_level(&self) -> &'static str {
+        match self.install_mode {
+            NsisInstallMode::User => "user",
+            NsisInstallMode::Machine => "admin",
+        }
+    }
+
+    /// Registry root holding the install directory and the uninstall entry.
+    fn registry_root(&self) -> &'static str {
+        match self.install_mode {
+            NsisInstallMode::User => "HKCU",
+            NsisInstallMode::Machine => "HKLM",
+        }
+    }
+
+    /// Shell folder context for the desktop and Start Menu shortcuts.
+    fn shell_var_context(&self) -> &'static str {
+        match self.install_mode {
+            NsisInstallMode::User => "current",
+            NsisInstallMode::Machine => "all",
+        }
+    }
+
     /// Generates all language-specific content for the NSIS script in a single pass.
     ///
     /// This method efficiently processes all localized metadata and produces:
@@ -309,6 +351,7 @@ impl<'a> NSISGenerator<'a> {
         debug!("  APP_ICON_PATH: {}", icon_path_str);
         debug!("  BUILD_OUTPUT_DIR: {}", build_output_dir_str);
         debug!("  INSTALLER_OUTPUT_PATH: {}", installer_output_path_str);
+        debug!("  NSIS_INSTALL_MODE: {}", self.install_mode);
 
         // Each of these is substituted inside a quoted `!define` in the template, so it is
         // escaped once here rather than at every use. They stay owned because the map
@@ -336,6 +379,10 @@ impl<'a> NSISGenerator<'a> {
             ("LANGUAGE_INCLUDE", lang_content.language_includes.as_str()),
             ("VERSION_INFO", lang_content.version_info_blocks.as_str()),
             ("LANGUAGE_STRINGS", lang_content.localized_strings.as_str()),
+            ("DEFAULT_INSTALL_DIR", self.default_install_dir()),
+            ("EXECUTION_LEVEL", self.execution_level()),
+            ("REGISTRY_ROOT", self.registry_root()),
+            ("SHELL_VAR_CONTEXT", self.shell_var_context()),
         ]);
 
         debug!(
@@ -420,8 +467,17 @@ mod tests {
 
     /// A generator whose paths are only ever inspected, never touched.
     fn generator<'a>(app_config: &'a AppConfig, nsis_install_dir: &'a Path) -> NSISGenerator<'a> {
+        generator_for_mode(app_config, nsis_install_dir, NsisInstallMode::User)
+    }
+
+    fn generator_for_mode<'a>(
+        app_config: &'a AppConfig,
+        nsis_install_dir: &'a Path,
+        install_mode: NsisInstallMode,
+    ) -> NSISGenerator<'a> {
         NSISGenerator {
             app_config,
+            install_mode,
             app_name: "my_app",
             default_description: "desc",
             version: "1.0.0+1",
@@ -576,6 +632,10 @@ mod tests {
                  !define APP_ICON \"{{APP_ICON_PATH}}\"\n\
                  !define BUILD_OUTPUT_DIR \"{{BUILD_OUTPUT_DIR}}\"\n\
                  !define INSTALLER_OUTPUT_PATH \"{{INSTALLER_OUTPUT_PATH}}\"\n\
+                 DEFAULT_INSTALL_DIR={{DEFAULT_INSTALL_DIR}}\n\
+                 EXECUTION_LEVEL={{EXECUTION_LEVEL}}\n\
+                 REGISTRY_ROOT={{REGISTRY_ROOT}}\n\
+                 SHELL_VAR_CONTEXT={{SHELL_VAR_CONTEXT}}\n\
                  {{VERSION_INFO}}",
             )
             .expect("every placeholder must be provided");
@@ -625,7 +685,39 @@ mod tests {
             ),
             "{script}"
         );
+        assert!(
+            script.contains(r"DEFAULT_INSTALL_DIR=$LOCALAPPDATA\${APP_NAME}"),
+            "{script}"
+        );
+        assert!(script.contains("EXECUTION_LEVEL=user"), "{script}");
+        assert!(script.contains("REGISTRY_ROOT=HKCU"), "{script}");
+        assert!(script.contains("SHELL_VAR_CONTEXT=current"), "{script}");
         assert!(!script.contains("{{"), "unreplaced placeholder: {script}");
+    }
+
+    /// The template receives only constants derived from the mode; the user
+    /// and machine scopes may not drift apart (for example an admin installer
+    /// that still writes HKCU or creates only per-user shortcuts).
+    #[test]
+    fn install_mode_selects_matching_privileges_registry_and_shortcuts() {
+        let config = english_config();
+        let template =
+            "{{DEFAULT_INSTALL_DIR}}|{{EXECUTION_LEVEL}}|{{REGISTRY_ROOT}}|{{SHELL_VAR_CONTEXT}}";
+
+        let per_user =
+            generator_for_mode(&config, Path::new("/cache/nsis/v1"), NsisInstallMode::User)
+                .render_nsis_script(template)
+                .unwrap();
+        assert_eq!(per_user, r"$LOCALAPPDATA\${APP_NAME}|user|HKCU|current");
+
+        let per_machine = generator_for_mode(
+            &config,
+            Path::new("/cache/nsis/v1"),
+            NsisInstallMode::Machine,
+        )
+        .render_nsis_script(template)
+        .unwrap();
+        assert_eq!(per_machine, r"$PROGRAMFILES64\${APP_NAME}|admin|HKLM|all");
     }
 
     /// Compiles the rendered script with a real `makensis`.
@@ -663,44 +755,164 @@ mod tests {
         install_plugin_dll(&toolchain, &toolchain).unwrap();
 
         let config = bilingual_config();
-        let generator = NSISGenerator {
-            app_config: &config,
-            app_name: "my_app",
-            default_description: "A Flutter application",
-            version: "1.0.0+1",
-            executable_name: "my_app.exe",
-            installer_name: "my_app-1.0.0+1-x64-setup.exe",
-            default_legal_copyright: "Copyright (C) 2025 Example",
-            nsis_install_dir: &toolchain,
-            icon_path: &icon_path,
-            build_output_dir: &build_dir,
-            installer_output_dir: &installer_output_dir,
-        };
 
-        let script = generator.generate(temp.path()).unwrap();
+        // Both modes must compile from the same template. The manifest each
+        // installer embeds is what Windows UAC acts on, so assert the requested
+        // execution level there as well as in the generated script.
+        for (mode, expected_manifest) in [
+            (NsisInstallMode::User, b"asInvoker".as_slice()),
+            (NsisInstallMode::Machine, b"requireAdministrator".as_slice()),
+        ] {
+            let mode_output_dir = installer_output_dir.join(mode.as_str());
+            fs::create_dir_all(&mode_output_dir).unwrap();
+            let installer_name = "my_app-1.0.0+1-x64-setup.exe";
+            let generator = NSISGenerator {
+                app_config: &config,
+                install_mode: mode,
+                app_name: "my_app",
+                default_description: "A Flutter application",
+                version: "1.0.0+1",
+                executable_name: "my_app.exe",
+                installer_name,
+                default_legal_copyright: "Copyright (C) 2025 Example",
+                nsis_install_dir: &toolchain,
+                icon_path: &icon_path,
+                build_output_dir: &build_dir,
+                installer_output_dir: &mode_output_dir,
+            };
 
-        let output = Command::new(&makensis)
-            .args(["/INPUTCHARSET", "UTF8", "/V3"])
-            .arg(&script)
-            .output()
-            .expect("failed to run makensis");
+            let script = generator.generate(temp.path()).unwrap();
+            let script_text = fs::read_to_string(&script).unwrap();
+            assert_eq!(
+                script_text.matches("SetRegView 64").count(),
+                2,
+                "installer and uninstaller must both select the 64-bit registry view: {script_text}"
+            );
+            assert!(
+                script_text.contains("ReadRegStr $R1"),
+                "the install directory must be read after SetRegView: {script_text}"
+            );
+            assert!(
+                script_text.contains("InstallDir \"\"")
+                    && script_text.contains(r#"${If} $INSTDIR == """#),
+                "an empty InstallDir keeps /D= distinguishable from the default: {script_text}"
+            );
+            assert!(
+                !script_text.contains("DeleteRegKey /ifempty"),
+                "uninstall must remove the app key instead of leaving InstallDir behind: {script_text}"
+            );
+            match mode {
+                NsisInstallMode::User => {
+                    assert!(
+                        script_text.contains("RequestExecutionLevel user"),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains("SetShellVarContext current"),
+                        "{script_text}"
+                    );
+                    assert_eq!(
+                        script_text.matches("SetShellVarContext current").count(),
+                        2,
+                        "installer and uninstaller must share the shortcut context: {script_text}"
+                    );
+                    assert!(
+                        script_text
+                            .contains(r#"WriteRegStr HKCU "Software\${APP_NAME}" "InstallDir""#),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains(r#"StrCpy $INSTDIR "$LOCALAPPDATA\${APP_NAME}""#),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains(r#"DeleteRegKey HKCU "Software\${APP_NAME}""#),
+                        "{script_text}"
+                    );
+                    assert!(!script_text.contains("WriteRegStr HKLM"), "{script_text}");
+                    assert!(
+                        !script_text.contains("SetShellVarContext all"),
+                        "{script_text}"
+                    );
+                }
+                NsisInstallMode::Machine => {
+                    assert!(
+                        script_text.contains("RequestExecutionLevel admin"),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains("SetShellVarContext all"),
+                        "{script_text}"
+                    );
+                    assert_eq!(
+                        script_text.matches("SetShellVarContext all").count(),
+                        2,
+                        "installer and uninstaller must share the all-users shortcut context: {script_text}"
+                    );
+                    assert!(
+                        script_text
+                            .contains(r#"WriteRegStr HKLM "Software\${APP_NAME}" "InstallDir""#),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains(r#"StrCpy $INSTDIR "$PROGRAMFILES64\${APP_NAME}""#),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains(r#"DeleteRegKey HKLM "Software\${APP_NAME}""#),
+                        "{script_text}"
+                    );
+                    assert!(!script_text.contains("WriteRegStr HKCU"), "{script_text}");
+                    assert!(
+                        !script_text.contains("SetShellVarContext current"),
+                        "{script_text}"
+                    );
+                    assert!(
+                        script_text.contains(r"$PROGRAMFILES64\${APP_NAME}"),
+                        "{script_text}"
+                    );
+                }
+            }
+            let registry_root = match mode {
+                NsisInstallMode::User => "HKCU",
+                NsisInstallMode::Machine => "HKLM",
+            };
+            for expected in [
+                format!("!define MUI_LANGDLL_REGISTRY_ROOT \"{registry_root}\""),
+                format!("ReadRegStr $R1 {registry_root}"),
+                format!("DeleteRegKey {registry_root} "),
+            ] {
+                assert!(script_text.contains(&expected), "{expected}: {script_text}");
+            }
 
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success(),
-            "makensis failed with {}:\n{stdout}\n{}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
+            let output = Command::new(&makensis)
+                .args(["/INPUTCHARSET", "UTF8", "/V3"])
+                .arg(&script)
+                .output()
+                .expect("failed to run makensis");
 
-        let installer = installer_output_dir.join("my_app-1.0.0+1-x64-setup.exe");
-        let size = fs::metadata(&installer)
-            .expect("the installer was not produced")
-            .len();
-        assert!(size > 0, "the installer is empty");
-        assert!(
-            stdout.contains("x86-unicode"),
-            "expected a Unicode installer:\n{stdout}"
-        );
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success(),
+                "makensis failed for {mode} with {}:\n{stdout}\n{}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            );
+
+            let installer = mode_output_dir.join(installer_name);
+            let bytes = fs::read(&installer).expect("the installer was not produced");
+            assert!(!bytes.is_empty(), "the installer is empty");
+            assert!(
+                stdout.contains("x86-unicode"),
+                "expected a Unicode installer for {mode}:\n{stdout}"
+            );
+            assert!(
+                bytes
+                    .windows(expected_manifest.len())
+                    .any(|window| window == expected_manifest),
+                "the {mode} installer manifest does not contain {:?}",
+                String::from_utf8_lossy(expected_manifest)
+            );
+        }
     }
 }

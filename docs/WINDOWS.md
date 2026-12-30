@@ -20,7 +20,7 @@ A successful build writes the following into `[build] output_dir` (default `dist
 
 | File | Notes |
 | ---- | ----- |
-| `<name>-<version>-<arch>-setup.exe` | NSIS installer (`installer_format = "nsis"`, per-user install, no administrator rights required) |
+| `<name>-<version>-<arch>-setup.exe` | NSIS installer (`{ nsis = "user" }` by default, or `{ nsis = "machine" }` for all users; see [NSIS install modes](#nsis-install-modes)) |
 | `<name>-<version>-<arch>-<locale>.msi` | MSI installer (`installer_format = "msi"`, per-machine install, one per locale) |
 | `<name>-<version>-<arch>-portable.zip` | Portable build; not produced when `build_portable = false` |
 | `.sha1` of each file above | SHA1 checksum file with the same name as the artifact |
@@ -32,11 +32,13 @@ Every entry in the portable ZIP sits under a single root directory
 `<name>-<version>-<arch>/`, so extracting it does not scatter the application's files
 across the extraction directory.
 
-The installer's behaviour is defined by a pinned NSIS template and currently includes:
+The NSIS template's behaviour currently includes:
 
-- installs to `%LOCALAPPDATA%\<name>` (per-user, no administrator rights) and writes the
-  uninstall information to `HKCU`;
-- the components page offers a desktop shortcut and a Start-menu shortcut;
+- installs to `%LOCALAPPDATA%\<name>` for the current user by default, or to
+  `%ProgramFiles%\<name>` for all users with `{ nsis = "machine" }`, writing the uninstall
+  information to the matching registry root;
+- the components page offers a desktop shortcut and a Start-menu shortcut, placed in the
+  current user's folders by default or in the all-users folders for a machine install;
 - detects whether the application is running before installing or uninstalling, and checks
   for at least 500 MB of free space before installing;
 - can launch the application immediately after installation if the box is checked;
@@ -47,7 +49,11 @@ The installer's behaviour is defined by a pinned NSIS template and currently inc
 ```toml
 [platforms.windows]
 enabled = true
-installer_format = "nsis"        # nsis | msi
+# `{ nsis = "user" }` (default) needs no administrator rights; `{ nsis = "machine" }`
+# asks for them and installs below Program Files for all users.
+installer_format = { nsis = "user" }
+# installer_format = { nsis = "machine" }   # administrator mode
+# installer_format = "msi"                  # per-machine MSI, one per locale
 build_portable = true
 # Icon (optional): one .ico file for the installer and shortcuts.
 # icon = "icons/windows/icon.ico"
@@ -64,6 +70,38 @@ build_portable = true
 `platforms.windows.icon` points at one `.ico` file. Without it a Flutter project keeps
 its runner icon and a Cargo project downloads the pinned `windows/app.ico` default.
 
+## NSIS install modes
+
+For NSIS, `installer_format` is a table whose `nsis` key selects the install scope. The mode
+is part of the format rather than a separate option, so it cannot be attached to `msi`:
+
+| `installer_format` | Install location | Privileges | Registry | Shortcuts |
+| ------------------ | ---------------- | ---------- | -------- | --------- |
+| `{ nsis = "user" }` (default) | `%LOCALAPPDATA%\<name>` | none; UAC manifest `asInvoker` | `HKCU\Software\<name>` and HKCU uninstall entry | current user's desktop and Start Menu |
+| `{ nsis = "machine" }` | `%ProgramFiles%\<name>` | administrator; UAC manifest `requireAdministrator` for the installer and uninstaller | `HKLM\Software\<name>` and HKLM uninstall entry, 64-bit registry view | all-users desktop and Start Menu |
+| `"msi"` | `%ProgramFiles%\<name>` | administrator, enforced by Windows Installer | HKLM uninstall entry | all-users; see [MSI.md](MSI.md) |
+
+`pacor config --full` serializes the effective value as a table too:
+
+```toml
+[platforms.windows.installer_format]
+nsis = "machine"
+```
+
+The command-line override uses `--format nsis=user`, `--format nsis=machine` or `--format msi`:
+
+```bash
+pacor build --target windows --format nsis=machine
+```
+
+Upgrades within one mode reuse that mode's `InstallDir` registry value; `/D=<path>` on the
+command line always overrides the directory for that run. Switching the same application from
+`user` to `machine` does not migrate the old installation: the two copies use different
+directories, registry roots and shortcut folders and coexist as two "Apps & features" entries
+until the old copy is uninstalled. A machine NSIS install also targets the same
+`%ProgramFiles%\<name>` and `HKLM\Software\<name>` as the MSI, so do not install both for one
+application.
+
 ## MSI installer
 
 With `installer_format = "msi"`, every `[app.i18n]` locale produces its own
@@ -72,14 +110,18 @@ at a time, see [MSI.md](MSI.md)). The key differences from the NSIS package:
 
 | | NSIS | MSI |
 | --- | --- | --- |
-| Install location | `%LOCALAPPDATA%\<name>` | `%ProgramFiles%\<name>` |
-| Privileges | no administrator required | **administrator required** (`msiexec` asks for elevation) |
+| Install location | `%LOCALAPPDATA%\<name>` for `user`, `%ProgramFiles%\<name>` for `machine` | `%ProgramFiles%\<name>` |
+| Privileges | none for `user`, **administrator required** for `machine` | **administrator required** (`msiexec` asks for elevation) |
 | Silent install/uninstall | `/S` stops at a dialog of the template | `/qn` runs without any dialog, the exit code is the result |
 | Deployment | manual or scripted | GPO / Intune / SCCM / `msiexec` |
 
-Prefer a single format per application: the two install to different locations and use
-different registry locations, so they can coexist — but they leave two "Apps & features"
-entries and two copies of the program.
+Prefer a single format per application. NSIS `user` and MSI install into different directories
+and write different uninstall roots (`HKCU` vs `HKLM`), so they can coexist, but both write
+`HKCU\Software\<name>`: NSIS stores `InstallDir`/`Version` there while the MSI stores the
+shortcut KeyPath values required by ICE. They are therefore not fully independent, and the
+NSIS uninstaller removes the app's `HKCU\Software\<name>` key. NSIS `machine` and MSI also
+share the install directory and `HKLM\Software\<name>`, so they must not both be installed for
+the same application.
 
 MSI strings use **the code page of each locale** (936 for zh-CN, 950 for zh-TW, 932 for
 ja-JP, 1252 for en-*), so the localized text must be encodable in that code page. `©` is not
@@ -176,7 +218,7 @@ curl -sL https://github.com/tauri-apps/binary-releases/releases/download/nsis-3/
 ```
 
 The cache lives in `<user config directory>/pacor/windows/nsis/<template tag>`, which on
-Windows is `%APPDATA%\pacor\windows\nsis\1.2\`. That directory holds both the NSIS
+Windows is `%APPDATA%\pacor\windows\nsis\1.3.1\`. That directory holds both the NSIS
 distribution and the templates for the pinned tag:
 
 ```
@@ -190,7 +232,7 @@ languages/<NSIS language>.nsh     # SECTION_*/DESC_*/MSG_* strings per language
 The templates are versioned together with the code that renders them, and the tag is pinned
 in `TEMPLATE_REF` in
 [`crates/pacor-core/src/tools.rs`](../crates/pacor-core/src/tools.rs)
-(GNU-style version number, currently `1.2`; the repository is
+(GNU-style version number, currently `1.3.1`; the repository is
 [pacor-rs/tools](https://github.com/pacor-rs/tools)). `pacor cache clean` deletes the whole
 cache, and the next build downloads it again.
 
@@ -203,7 +245,7 @@ installation.
 
 MSI uses a pinned version of WiX (`wix314-binaries.zip`, about 39 MB, unpacked and used
 as-is, with no dependency on an installed .NET SDK or installer), cached in
-`%APPDATA%\pacor\windows\wix\1.2\` and structured like the NSIS one:
+`%APPDATA%\pacor\windows\wix\1.3.1\` and structured like the NSIS one:
 
 ```
 candle.exe / light.exe / ...   # WiX toolchain (downloaded when needed)
@@ -257,28 +299,31 @@ the uninstall information still show the original `1.0.0+1`.
 
 The following behaviour was verified by actually installing and uninstalling a real
 `flutter create` sample project (against the pinned template `1.1`; the Start Menu
-layout changed in `1.2` and is marked below):
+layout changed in `1.2` and is marked below). The per-user path was rechecked against
+template `1.3.1`: default install, shortcuts, `/D=` override (including the default path),
+upgrade reusing the registered `InstallDir`, and uninstall leaving no registry keys. The
+`{ nsis = "machine" }` path is covered by the ignored
+compilation tests, which also check the embedded UAC manifest; a real elevated install and
+uninstall has not been measured in this non-elevated session:
 
-- installs to `%LOCALAPPDATA%\<name>` and creates localized shortcuts: a desktop
+- the per-user install goes to `%LOCALAPPDATA%\<name>` and creates localized shortcuts: a desktop
   `$(APP_DISPLAY_NAME).lnk` and one top-level Start-menu shortcut (no per-app folder and
   no uninstall shortcut); the installed program runs directly; template `1.2` removes
   the old `<name>\` folder left by `1.1` on upgrade;
 - uninstalling removes the install directory, the desktop and Start-menu shortcuts (and
-  any `1.1`-style folder), and the "Apps & features" entry;
+  any `1.1`-style folder), the "Apps & features" entry, and the app's `Software\<name>` key
+  (including the saved `InstallDir` and language preference);
 - **the template's `MessageBox` is not suppressed in silent mode**, so `setup.exe /S` and
-  `Uninstall.exe /S` both stop at a dialog once the actual work is done and the process does
-  not exit: the install stops at `Function .onInstSuccess` asking whether to launch the
-  application, the uninstall at the "uninstall complete" dialog at the end of its section.
-  When calling them from a script, decide by **file system state** (does the install
-  directory appear or disappear) instead of waiting for the process to exit, and terminate
-  the process once the result is confirmed;
+  `Uninstall.exe /S` stop at dialogs and the process does not exit: the install stops at
+  `Function .onInstSuccess` asking whether to launch the application, while the uninstall
+  stops first at the confirmation `MessageBox` in `un.onInit` (before deleting anything) and
+  then at the "uninstall complete" dialog at the end of its section. When calling them from a
+  script, decide by **file system state** (does the install directory appear or disappear)
+  instead of waiting for the process to exit; dismiss the dialog or terminate the process once
+  the result is confirmed;
 - `Uninstall.exe /S` copies itself to `%TEMP%\~nsu.tmp\Un_A.exe` and runs from there, so the
   process it starts returns after about 2 seconds while the real deletion continues in the
   background (measured: tens of seconds);
-- after uninstalling, an `HKCU\Software\<name>` key holding only the two values `InstallDir`
-  and `Version` may remain: the template cleans it up with `DeleteRegKey /ifempty`, but the
-  key still has values, so it is not deleted. This is the behaviour of the pinned template
-  `1.2`; the key can be deleted by hand.
 
 ## Cleanup
 
@@ -408,13 +453,14 @@ file-by-file comparison with `build\windows\x64\runner\Release` possible.
 ## Development verification
 
 `pacor-packaging-windows` ships several end-to-end tests that are ignored by default: two use
-a real `makensis` (whether the rendered script compiles, and the whole `NsisBuilder::build`
-flow), and another builds two-language MSIs with a real WiX and compares them file by file
-with the build directory using `msiexec /a`:
+a real `makensis` (whether the rendered script compiles for both NSIS install modes with the
+expected UAC manifest, and the whole `NsisBuilder::build` flow for both modes), and another
+builds two-language MSIs with a real WiX and compares them file by file with the build
+directory using `msiexec /a`:
 
 ```powershell
 $env:PACOR_NSIS_TOOLCHAIN_DIR = "$env:TEMP\pacor-nsis"
-$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.2"
+$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.3.1"
 cargo test -p pacor-packaging-windows -- --ignored
 ```
 

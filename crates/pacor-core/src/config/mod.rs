@@ -23,7 +23,7 @@ pub use build::{BuildMode, BuildOptions};
 pub use linux::{DebianConfig, LinuxConfig, LinuxIcon, LinuxPackageFormat};
 pub use macos::MacOSBuildConfig;
 pub use project::{CargoConfig, ProjectConfig, ProjectKindSetting, ResourceSpec};
-pub use windows::{InstallerFormat, WindowsConfig};
+pub use windows::{InstallerFormat, NsisInstallMode, WindowsConfig};
 
 use crate::core::freedesktop::CategoryProblem;
 use crate::error::{ConfigurationError, Error, Result};
@@ -555,7 +555,7 @@ mod tests {
             [platforms.linux]
             formats = ["deb"]
             [platforms.windows]
-            installer_format = "nsis"
+            installer_format = { nsis = "user" }
             [platforms.macos]
             minimum_system_version = "10.14"
             [platforms.android]

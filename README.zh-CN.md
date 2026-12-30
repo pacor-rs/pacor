@@ -16,7 +16,7 @@ Pacor 读取**一份 `pacor.toml`**（描述所有支持的平台），并把你
 | 目标平台  | 产物                                                         | 状态        |
 | --------- | ------------------------------------------------------------ | ----------- |
 | macOS     | `.dmg`（可选签名与公证）+ 自动更新 `.tar.gz`                  | 已实现      |
-| Windows   | NSIS 安装包或全机 MSI，以及便携版 `.zip`                      | 已实现      |
+| Windows   | NSIS 安装包（用户级或全机）或 MSI，以及便携版 `.zip`         | 已实现      |
 | Linux     | AppImage 和/或 `.deb`                                         | 已实现      |
 | Android   | 按 ABI 拆分的 `.apk` 和/或 `.aab`（可选签名）                 | 已实现      |
 | —         | RPM                                                           | 尚未实现    |
@@ -135,7 +135,9 @@ output_dir = "dist"
 formats = ["appimage", "deb"]
 
 [platforms.windows]
-installer_format = "nsis"
+# `{ nsis = "user" }`（默认）无需管理员权限；`{ nsis = "machine" }` 会请求管理员
+# 权限并为所有用户安装；`"msi"` 生成全机 MSI。
+installer_format = { nsis = "user" }
 build_portable = true
 # certificate_path = "cert.pfx"        # 配合 PACOR_WINDOWS_CERT_PASSWORD 即可签名
 # timestamp_url = "http://timestamp.digicert.com"
@@ -189,9 +191,11 @@ dist/MyApp-1.0.0+1-x64-setup.exe
 dist/MyApp-1.0.0+1-x64-portable.zip
 ```
 
-安装包为用户级安装（`%LOCALAPPDATA%`，无需管理员权限），提供桌面与开始菜单快捷方式，
-在应用运行时会拒绝安装或卸载，并按 `[app.i18n]` 生成本地化界面。便携版 ZIP 的所有条目都
-位于单层 `<name>-<version>-<arch>/` 目录下，解压不会把应用文件散落出来。
+NSIS 安装包默认执行用户级安装（`%LOCALAPPDATA%`，无需管理员权限）；
+`installer_format = { nsis = "machine" }` 会请求管理员权限，并为所有用户安装到
+`%ProgramFiles%`，卸载信息写入 `HKLM`，快捷方式位于所有用户目录。两种模式都提供桌面与
+开始菜单快捷方式，在应用运行时会拒绝安装或卸载，并按 `[app.i18n]` 生成本地化界面。
+便携版 ZIP 的所有条目都位于单层 `<name>-<version>-<arch>/` 目录下，解压不会把应用文件散落出来。
 
 代码签名由 `platforms.windows` 配置驱动，并且**先签名应用主程序、再编译安装包**：NSIS 会把
 文件内容嵌入安装包，若顺序颠倒，用户安装到的程序仍然没有签名。安装包自身也会签名，
@@ -202,9 +206,11 @@ dist/MyApp-1.0.0+1-x64-portable.zip
 下载到 `%APPDATA%\pacor\windows\nsis\<模板 tag>`，与它渲染的模板放在一起。
 产物细节、签名选项、缓存布局与由此可解释的报错见 [docs/WINDOWS.md](docs/WINDOWS.zh-CN.md)。
 
-`installer_format` 在两者之间选择：`nsis` 为当前用户安装（位于 `%LOCALAPPDATA%`，无需管理员
-权限），`msi` 为全机安装（位于 `%ProgramFiles%`，需要管理员权限），并为每个配置的语言各产出
-一个包——`light` 无法合并定义了相同标识符的本地化文件。工具链、模板契约与实现所遵循的约束见
+`installer_format` 同时决定安装格式与 NSIS 的安装范围：`{ nsis = "user" }` 为当前用户安装
+（位于 `%LOCALAPPDATA%`，无需管理员权限），`{ nsis = "machine" }` 为全机安装（位于
+`%ProgramFiles%`，需要管理员权限），`"msi"` 为全机安装并为每个配置的语言各产出一个包——
+`light` 无法合并定义了相同标识符的本地化文件。命令行的 `--format nsis=user`、`--format nsis=machine`
+和 `--format msi` 可覆盖配置。工具链、模板契约与实现所遵循的约束见
 [docs/MSI.md](docs/MSI.zh-CN.md)。
 
 ## Android 平台
@@ -271,7 +277,7 @@ Windows runner 元数据）现在位于 `pacor-source-flutter`。
 `pacor-core/src/tools.rs` 固定了本次构建所针对的标签，每个后端都从它推导下载 URL。
 
 这样模板与渲染它们的代码始终同步——模板的改动到不了不理解它的 pacor 构建。标签同时也是
-每个缓存路径的一部分（`<tools>/deb/1.2`、`<tools>/icons/1.2` 等），所以只要提升标签就能让
+每个缓存路径的一部分（`<tools>/deb/1.3.1`、`<tools>/icons/1.3.1` 等），所以只要提升标签就能让
 陈旧副本失效；标签内容不可变，因此不需要其它机制。
 
 标签采用 GNU 风格版本号（`MAJOR.MINOR`，可选带补丁号），而不是带 `v` 前缀的形式：

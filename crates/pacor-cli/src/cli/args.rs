@@ -107,7 +107,8 @@ pub enum Commands {
         #[arg(long, value_name = "OS", value_parser = target_parser())]
         target: Option<Platform>,
 
-        /// Override the configured output format(s), e.g. `--format deb`.
+        /// Override the configured output format(s), e.g. `--format deb` or
+        /// `--format nsis=machine`.
         #[arg(long, value_name = "FORMAT")]
         format: Vec<String>,
 

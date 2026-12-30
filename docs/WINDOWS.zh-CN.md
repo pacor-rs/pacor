@@ -16,7 +16,7 @@ GitHub 镜像相关环境变量见 [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIAB
 
 | 文件 | 说明 |
 | ---- | ---- |
-| `<name>-<version>-<arch>-setup.exe` | NSIS 安装包（`installer_format = "nsis"`，用户级安装，无需管理员权限） |
+| `<name>-<version>-<arch>-setup.exe` | NSIS 安装包（默认 `{ nsis = "user" }`；`{ nsis = "machine" }` 为全机安装，见 [NSIS 安装模式](#nsis-安装模式)） |
 | `<name>-<version>-<arch>-<locale>.msi` | MSI 安装包（`installer_format = "msi"`，全机安装，每个语言一个） |
 | `<name>-<version>-<arch>-portable.zip` | 便携版；`build_portable = false` 时不生成 |
 | 上述文件的 `.sha1` | 与产物同名的 SHA1 校验文件 |
@@ -27,10 +27,11 @@ GitHub 镜像相关环境变量见 [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIAB
 便携版 ZIP 内所有条目都位于单层根目录 `<name>-<version>-<arch>/` 下，
 因此解压不会把应用文件散落到解压目录中。
 
-安装包的行为由固定版本的 NSIS 模板决定，当前包括：
+NSIS 模板当前包括以下行为：
 
-- 安装到 `%LOCALAPPDATA%\<name>`（用户级、无需管理员权限），并写入 `HKCU` 卸载信息；
-- 组件页可选择桌面快捷方式与开始菜单快捷方式；
+- 默认安装到 `%LOCALAPPDATA%\<name>`（当前用户）；使用 `{ nsis = "machine" }` 时安装到
+  `%ProgramFiles%\<name>`（所有用户），并把卸载信息写入对应的注册表根；
+- 组件页可选择桌面快捷方式与开始菜单快捷方式；默认放在当前用户目录，全机安装时放在所有用户目录；
 - 安装/卸载前检测应用是否正在运行；安装前检查至少 500 MB 可用空间；
 - 安装完成后可勾选立即启动；
 - 按 `[app.i18n]` 生成本地化的安装界面与版本信息。
@@ -40,7 +41,11 @@ GitHub 镜像相关环境变量见 [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIAB
 ```toml
 [platforms.windows]
 enabled = true
-installer_format = "nsis"        # nsis | msi
+# `{ nsis = "user" }`（默认）无需管理员权限；`{ nsis = "machine" }` 会请求管理员权限，
+# 并为所有用户安装到 Program Files。
+installer_format = { nsis = "user" }
+# installer_format = { nsis = "machine" }   # 管理员模式
+# installer_format = "msi"                  # 全机 MSI，每个语言一个
 build_portable = true
 # 图标（可选）：用于安装包和快捷方式的单个 .ico 文件。
 # icon = "icons/windows/icon.ico"
@@ -57,6 +62,35 @@ build_portable = true
 `platforms.windows.icon` 指向一个 `.ico` 文件。未配置时 Flutter 项目保留 runner 图标，
 Cargo 项目下载固定的 `windows/app.ico` 默认图标。
 
+## NSIS 安装模式
+
+对 NSIS 来说，`installer_format` 是一个表，其中 `nsis` 键选择安装范围。模式属于格式本身，
+而不是一个独立选项，因此不能把 NSIS 模式附加到 `msi` 上：
+
+| `installer_format` | 安装位置 | 权限 | 注册表 | 快捷方式 |
+| ------------------ | -------- | ---- | ------ | -------- |
+| `{ nsis = "user" }`（默认） | `%LOCALAPPDATA%\<name>` | 无需管理员；UAC 清单 `asInvoker` | `HKCU\Software\<name>` 与 HKCU 卸载项 | 当前用户的桌面与开始菜单 |
+| `{ nsis = "machine" }` | `%ProgramFiles%\<name>` | 需要管理员；安装包与卸载程序的 UAC 清单均为 `requireAdministrator` | `HKLM\Software\<name>` 与 HKLM 卸载项（64 位注册表视图） | 所有用户的桌面与开始菜单 |
+| `"msi"` | `%ProgramFiles%\<name>` | 需要管理员，由 Windows Installer 强制 | HKLM 卸载项 | 所有用户，见 [MSI.md](MSI.zh-CN.md) |
+
+`pacor config --full` 也会把生效值序列化成表：
+
+```toml
+[platforms.windows.installer_format]
+nsis = "machine"
+```
+
+命令行覆盖使用 `--format nsis=user`、`--format nsis=machine` 或 `--format msi`：
+
+```bash
+pacor build --target windows --format nsis=machine
+```
+
+同一模式内升级会复用该模式注册表中的 `InstallDir`；命令行的 `/D=<path>` 始终覆盖本次安装目录。
+把同一应用从 `user` 切到 `machine` 不会迁移旧安装：两份副本的目录、注册表根和快捷方式目录都不同，
+会作为两条「应用和功能」记录共存，直到旧副本被卸载。全机 NSIS 与 MSI 都使用
+`%ProgramFiles%\<name>` 和 `HKLM\Software\<name>`，不要为同一应用同时安装两者。
+
 ## MSI 安装包
 
 `installer_format = "msi"` 时每个 `[app.i18n]` 语言各产出一个
@@ -65,13 +99,15 @@ Cargo 项目下载固定的 `windows/app.ico` 默认图标。
 
 | | NSIS | MSI |
 | --- | --- | --- |
-| 安装位置 | `%LOCALAPPDATA%\<name>` | `%ProgramFiles%\<name>` |
-| 权限 | 无需管理员 | **需要管理员**（`msiexec` 会要求提权） |
+| 安装位置 | `user` 为 `%LOCALAPPDATA%\<name>`，`machine` 为 `%ProgramFiles%\<name>` | `%ProgramFiles%\<name>` |
+| 权限 | `user` 无需管理员，`machine` **需要管理员** | **需要管理员**（`msiexec` 会要求提权） |
 | 静默安装/卸载 | `/S` 会停在模板的对话框上 | `/qn` 全程无对话框，退出码即结果 |
 | 部署 | 手动或脚本 | GPO / Intune / SCCM / `msiexec` |
 
-同一个应用建议只选一种格式：两者安装位置与注册表位置不同，可以并存，但会留下两条
-「应用和功能」记录与两份程序。
+同一个应用建议只选一种格式。NSIS `user` 与 MSI 的安装目录、卸载项根（`HKCU` 与 `HKLM`）不同，
+可以并存，但两者都会写入 `HKCU\Software\<name>`：NSIS 保存 `InstallDir`/`Version`，MSI 按 ICE
+要求保存快捷方式的 KeyPath 值。因此二者并非完全独立，NSIS 卸载会删除应用的 `HKCU\Software\<name>`
+键。NSIS `machine` 与 MSI 还会共享安装目录和 `HKLM\Software\<name>`，不能同时安装。
 
 MSI 的字符串使用**每个语言自己的代码页**（zh-CN 为 936、zh-TW 为 950、ja-JP 为 932、
 en-* 为 1252），因此本地化文案必须能被该代码页编码。`©` 不在 936 中，zh-CN 包里若出现
@@ -155,7 +191,7 @@ curl -sL https://github.com/tauri-apps/binary-releases/releases/download/nsis-3/
 ```
 
 缓存位于 `<用户配置目录>/pacor/windows/nsis/<模板 tag>`，在 Windows 上即
-`%APPDATA%\pacor\windows\nsis\1.2\`。该目录同时保存 NSIS 发行版与固定 tag 的模板：
+`%APPDATA%\pacor\windows\nsis\1.3.1\`。该目录同时保存 NSIS 发行版与固定 tag 的模板：
 
 ```
 makensis.exe                  # NSIS 发行版（必要时下载）
@@ -167,7 +203,7 @@ languages/<NSIS 语言>.nsh     # 各语言的 SECTION_*/DESC_*/MSG_* 字符串
 
 模板与渲染它们的代码一起版本化，tag 固定在
 [`crates/pacor-core/src/tools.rs`](../crates/pacor-core/src/tools.rs) 的 `TEMPLATE_REF`
-（GNU 风格版本号，当前为 `1.2`；仓库为 [pacor-rs/tools](https://github.com/pacor-rs/tools)）。
+（GNU 风格版本号，当前为 `1.3.1`；仓库为 [pacor-rs/tools](https://github.com/pacor-rs/tools)）。
 `pacor cache clean` 会删除整个缓存，下次构建重新下载。
 
 使用缓存中的 NSIS 时，该目录就是 `$NSISDIR`，插件会被安装到
@@ -177,7 +213,7 @@ languages/<NSIS 语言>.nsh     # 各语言的 SECTION_*/DESC_*/MSG_* 字符串
 ### MSI 的工具链缓存
 
 MSI 使用固定版本的 WiX（`wix314-binaries.zip`，约 39 MB，解压即用、不依赖已安装的
-.NET SDK 或安装程序），缓存在 `%APPDATA%\pacor\windows\wix\1.2\`，与 NSIS 同构：
+.NET SDK 或安装程序），缓存在 `%APPDATA%\pacor\windows\wix\1.3.1\`，与 NSIS 同构：
 
 ```
 candle.exe / light.exe / ...   # WiX 工具链（必要时下载）
@@ -226,23 +262,24 @@ culture.wxl.tmpl               # 本地化模板，每个语言渲染一份
 ## 安装与卸载（实测行为）
 
 以下行为由真实的 `flutter create` 示例项目实际安装/卸载验证过（对应固定模板 `1.1`；
-开始菜单结构在 `1.2` 改变，见下文）：
+开始菜单结构在 `1.2` 改变，见下文）。模板 `1.3.1` 又对用户级路径做了复测：默认安装、快捷方式、
+`/D=` 覆盖（包括显式指定默认路径）、升级复用已登记的 `InstallDir`、卸载后不残留注册表键。
+`{ nsis = "machine" }` 路径由默认忽略的编译测试
+覆盖，测试同时校验了嵌入的 UAC 清单；本次非提升会话没有实测真正的管理员安装/卸载：
 
-- 安装到 `%LOCALAPPDATA%\<name>`，并创建本地化快捷方式：桌面
+- 用户级安装会安装到 `%LOCALAPPDATA%\<name>`，并创建本地化快捷方式：桌面
   `$(APP_DISPLAY_NAME).lnk` 和开始菜单顶层的一个快捷方式（没有应用目录，也没有卸载
   快捷方式）；模板 `1.2` 会在升级时清掉 `1.1` 留下的 `<name>\` 目录；安装后的程序可以
   直接运行；
-- 卸载会删除安装目录、桌面与开始菜单快捷方式（以及 `1.1` 遗留的目录），以及「应用和功能」中的注册项；
+- 卸载会删除安装目录、桌面与开始菜单快捷方式（以及 `1.1` 遗留的目录）、「应用和功能」中的注册项，
+  以及应用的 `Software\<name>` 键（包括保存的 `InstallDir` 与语言选择）；
 - **模板里的 `MessageBox` 在静默模式下不会被抑制**，因此 `setup.exe /S`、
-  `Uninstall.exe /S` 都会在完成实际操作后停在对话框上、进程不退出：
-  安装停在 `Function .onInstSuccess` 的「是否立即启动」，卸载停在卸载段末尾的
-  「卸载完成」。脚本化调用时请以**文件系统状态**（安装目录是否出现/消失）判断是否完成，
-  而不是等进程退出，并在确认结果后结束该进程；
+  `Uninstall.exe /S` 都会停在对话框上、进程不退出：安装停在 `Function .onInstSuccess` 的
+  「是否立即启动」；卸载先停在 `un.onInit` 的确认对话框（尚未删除任何内容），再停在
+  卸载段末尾的「卸载完成」。脚本化调用时请以**文件系统状态**（安装目录是否出现/消失）判断
+  是否完成，而不是等进程退出；确认结果后关闭对话框或结束该进程；
 - `Uninstall.exe /S` 会把自身复制到 `%TEMP%\~nsu.tmp\Un_A.exe` 再从那里执行，
   因此启动的进程约 2 秒后即返回，真正的删除在后台继续（实测数十秒）；
-- 卸载后可能残留一个只含 `InstallDir`、`Version` 两个值的 `HKCU\Software\<name>`：
-  模板用 `DeleteRegKey /ifempty` 清理它，而键内仍有值，因此不会被删除。
-  这是固定模板 `1.2` 的行为，可手工删除该键。
 
 ## 清理
 
@@ -351,13 +388,13 @@ msiexec /a .\dist\<name>-<version>-<arch>-<locale>.msi /qn TARGETDIR=C:\temp\unp
 
 ## 开发验证
 
-`pacor-packaging-windows` 带有几个默认忽略的端到端测试：两个使用真实的 `makensis`（渲染出的
-脚本能否编译、`NsisBuilder::build` 全流程），另一个使用真实的 WiX 构建两个语言的 MSI，并用
-`msiexec /a` 与构建目录逐文件比对：
+`pacor-packaging-windows` 带有几个默认忽略的端到端测试：两个使用真实的 `makensis`（两种
+NSIS 安装模式的渲染脚本都能编译且 UAC 清单符合预期，`NsisBuilder::build` 全流程也覆盖两种
+模式），另一个使用真实的 WiX 构建两个语言的 MSI，并用 `msiexec /a` 与构建目录逐文件比对：
 
 ```powershell
 $env:PACOR_NSIS_TOOLCHAIN_DIR = "$env:TEMP\pacor-nsis"
-$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.2"
+$env:PACOR_MSI_TOOLCHAIN_DIR = "$env:APPDATA\pacor\windows\wix\1.3.1"
 cargo test -p pacor-packaging-windows -- --ignored
 ```
 

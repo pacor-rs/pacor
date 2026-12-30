@@ -28,10 +28,12 @@ pub const TOOLS_REPOSITORY: &str = "pacor-rs/tools";
 /// level) without a `v` prefix: a backward-compatible template addition is a
 /// minor bump, an incompatible one a major bump. `v1` predates that convention
 /// and holds the tree that `1.0` would name; `1.1` adds the WiX templates the
-/// MSI backend renders; `1.2` flattens the NSIS Start Menu shortcut.
+/// MSI backend renders; `1.2` flattens the NSIS Start Menu shortcut; `1.3`
+/// adds the placeholders for the NSIS per-user/per-machine install mode; `1.3.1`
+/// fixes `/D=` detection and removes the app registry key on uninstall.
 ///
 /// See <https://github.com/pacor-rs/tools> for the released tags.
-pub const TEMPLATE_REF: &str = "1.2";
+pub const TEMPLATE_REF: &str = "1.3.1";
 
 /// Raw URL of `path` inside the pinned tag, e.g. `linux/deb/template.cc`.
 ///
