@@ -24,7 +24,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use pacor_core::{
-    config::AppConfig,
+    config::{AppConfig, NsisInstallMode},
     core::{arch::Arch, source::ProjectInfo},
     error::{BuildError, Error, PlatformError},
     platforms::BuildArtifact,
@@ -93,6 +93,8 @@ fn verify_archive(bytes: &[u8]) -> Result<()> {
 pub(super) struct NsisBuilder<'a> {
     /// Common builder functionality
     app_config: &'a AppConfig,
+    /// Whether the installer is per-user or per-machine
+    install_mode: NsisInstallMode,
     project_root: &'a Path,
     flutter_project: &'a ProjectInfo,
     nsis_install_dir: &'a Path,
@@ -113,6 +115,7 @@ impl<'a> NsisBuilder<'a> {
     ) -> Self {
         Self {
             app_config,
+            install_mode: NsisInstallMode::User,
             project_root,
             flutter_project,
             nsis_install_dir,
@@ -120,6 +123,12 @@ impl<'a> NsisBuilder<'a> {
             icon_path,
             default_legal_copyright,
         }
+    }
+
+    /// Select the per-user or per-machine install; per-user is the default.
+    pub(super) fn with_install_mode(mut self, install_mode: NsisInstallMode) -> Self {
+        self.install_mode = install_mode;
+        self
     }
 
     /// Template files of the pinned tag that an installer needs, as
@@ -311,6 +320,7 @@ impl<'a> NsisBuilder<'a> {
 
         let nsis_generator = NSISGenerator {
             app_config: self.app_config,
+            install_mode: self.install_mode,
             default_description: self.flutter_project.description(),
             app_name: self.flutter_project.name(),
             version: self.flutter_project.version(),
@@ -675,45 +685,59 @@ mod tests {
         let icon_path = temp.path().join("app_icon.ico");
         write_minimal_icon(&icon_path);
 
-        let output_dir = temp.path().join("dist");
-        fs::create_dir_all(&output_dir).unwrap();
-
         let config = app_config(&[Locale::EnUs, Locale::ZhCn]);
-        let builder = NsisBuilder::new(
-            &config,
-            &project_root,
-            demo_project(),
-            &cache,
-            "my_app.exe",
-            &icon_path,
-            "Copyright (C) 2025 Example",
-        );
 
-        let artifact = builder
-            .build(
-                "my_app",
-                "1.0.0+1",
-                &Arch::X64,
-                &build_dir,
-                &output_dir,
-                &CommandOutputMode::None,
+        // Both install modes must survive the whole builder path, including the
+        // manifest that decides whether Windows elevates the installer.
+        for (mode, expected_manifest) in [
+            (NsisInstallMode::User, b"asInvoker".as_slice()),
+            (NsisInstallMode::Machine, b"requireAdministrator".as_slice()),
+        ] {
+            let output_dir = temp.path().join("dist").join(mode.as_str());
+            fs::create_dir_all(&output_dir).unwrap();
+
+            let builder = NsisBuilder::new(
+                &config,
+                &project_root,
+                demo_project(),
+                &cache,
+                "my_app.exe",
+                &icon_path,
+                "Copyright (C) 2025 Example",
             )
-            .expect("the installer build must succeed");
+            .with_install_mode(mode);
 
-        assert_eq!(
-            artifact.file(),
-            &output_dir.join("my_app-1.0.0+1-x64-setup.exe")
-        );
-        assert!(artifact.file().is_file());
-        assert!(
-            fs::metadata(artifact.file()).unwrap().len() > 0,
-            "the installer is empty"
-        );
-        assert!(
-            artifact.sha1().is_file(),
-            "{} is missing",
-            artifact.sha1().display()
-        );
+            let artifact = builder
+                .build(
+                    "my_app",
+                    "1.0.0+1",
+                    &Arch::X64,
+                    &build_dir,
+                    &output_dir,
+                    &CommandOutputMode::None,
+                )
+                .unwrap_or_else(|error| panic!("the {mode} installer build must succeed: {error}"));
+
+            assert_eq!(
+                artifact.file(),
+                &output_dir.join("my_app-1.0.0+1-x64-setup.exe")
+            );
+            assert!(artifact.file().is_file());
+            let bytes = fs::read(artifact.file()).unwrap();
+            assert!(!bytes.is_empty(), "the installer is empty");
+            assert!(
+                bytes
+                    .windows(expected_manifest.len())
+                    .any(|window| window == expected_manifest),
+                "the {mode} installer manifest does not contain {:?}",
+                String::from_utf8_lossy(expected_manifest)
+            );
+            assert!(
+                artifact.sha1().is_file(),
+                "{} is missing",
+                artifact.sha1().display()
+            );
+        }
 
         // The plugin has to be in place for `makensis` to have found it.
         assert!(

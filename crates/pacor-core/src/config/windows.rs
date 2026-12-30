@@ -4,41 +4,163 @@ use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, MapAccess, Visitor},
+};
 
 use crate::i18n::Locale;
 
+/// Where the NSIS installer puts the application and which privileges it asks for.
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NsisInstallMode {
+    /// Install below `%LOCALAPPDATA%` for the current user only; no elevation.
+    #[default]
+    User,
+
+    /// Install below `%ProgramFiles%` for every user; asks for an administrator.
+    Machine,
+}
+
+impl NsisInstallMode {
+    /// Lowercase spelling used by the CLI override and the display summary.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Machine => "machine",
+        }
+    }
+}
+
+impl Display for NsisInstallMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
+impl std::str::FromStr for NsisInstallMode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_lowercase().as_str() {
+            "user" => Ok(Self::User),
+            "machine" => Ok(Self::Machine),
+            other => Err(format!(
+                "unsupported NSIS install mode `{other}` (expected one of: user, machine)"
+            )),
+        }
+    }
+}
+
 /// Supported Windows installer formats.
-#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+///
+/// The NSIS install mode belongs to the format, so `msi` cannot carry a mode it
+/// would ignore. In `pacor.toml` an NSIS format is written `{ nsis = "user" }`
+/// or `{ nsis = "machine" }`; MSI is `"msi"`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum InstallerFormat {
     /// Nullsoft Scriptable Install System (NSIS) installer.
-    #[default]
-    Nsis,
+    Nsis(NsisInstallMode),
 
     /// Windows Installer (MSI) package. Installs per-machine (below
     /// `%ProgramFiles%`) and needs administrator rights to install.
     Msi,
 }
 
+impl<'de> Deserialize<'de> for InstallerFormat {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct InstallerFormatVisitor;
+
+        impl<'de> Visitor<'de> for InstallerFormatVisitor {
+            type Value = InstallerFormat;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("`\"msi\"` or `{ nsis = \"user\" | \"machine\" }`")
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                match value {
+                    "msi" => Ok(InstallerFormat::Msi),
+                    other => Err(E::custom(format!(
+                        "unsupported Windows installer format `{other}` (expected `\"msi\"` or `{{ nsis = \"user\" | \"machine\" }}`)"
+                    ))),
+                }
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let Some(key) = map.next_key::<String>()? else {
+                    return Err(de::Error::custom(
+                        "expected `nsis = \"user\"` or `nsis = \"machine\"`",
+                    ));
+                };
+                if key != "nsis" {
+                    return Err(de::Error::custom(format!(
+                        "unsupported key `{key}` for Windows installer format (use `nsis = \"user\" | \"machine\"`, or `\"msi\"` for MSI)"
+                    )));
+                }
+                let mode = map.next_value::<NsisInstallMode>()?;
+                if let Some(extra) = map.next_key::<String>()? {
+                    return Err(de::Error::custom(format!(
+                        "unexpected key `{extra}` next to `nsis`"
+                    )));
+                }
+                Ok(InstallerFormat::Nsis(mode))
+            }
+        }
+
+        deserializer.deserialize_any(InstallerFormatVisitor)
+    }
+}
+
+impl Default for InstallerFormat {
+    /// Derive `Default` cannot put `#[default]` on a tuple variant; per-user
+    /// NSIS remains the default.
+    fn default() -> Self {
+        Self::Nsis(NsisInstallMode::User)
+    }
+}
+
 impl InstallerFormat {
-    pub fn as_str(&self) -> &'static str {
+    /// The NSIS install mode, or `None` for MSI, which is always per-machine.
+    pub fn nsis_install_mode(&self) -> Option<NsisInstallMode> {
         match self {
-            Self::Nsis => "nsis",
-            Self::Msi => "msi",
+            Self::Nsis(mode) => Some(*mode),
+            Self::Msi => None,
         }
     }
 }
 
+/// Command-line spelling of `--format` for Windows.
+///
+/// The config file uses the structured form (`{ nsis = "machine" }`); the CLI
+/// uses a flat token, with `=` mirroring the config key and value.
 impl std::str::FromStr for InstallerFormat {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value.to_ascii_lowercase().as_str() {
-            "nsis" => Ok(Self::Nsis),
-            "msi" => Ok(Self::Msi),
-            other => Err(format!(
-                "unsupported Windows installer format `{other}` (expected one of: nsis, msi)"
+        let (format, mode) = match value.split_once('=') {
+            Some((format, mode)) => (format, Some(mode)),
+            None => (value, None),
+        };
+        match (format.to_ascii_lowercase().as_str(), mode) {
+            ("msi", None) => Ok(Self::Msi),
+            ("nsis", Some(mode)) => Ok(Self::Nsis(mode.parse()?)),
+            ("nsis", None) => {
+                Err("`--format nsis` needs a mode: use `nsis=user` or `nsis=machine`".to_string())
+            }
+            _ => Err(format!(
+                "unsupported Windows installer format `{value}` (expected one of: nsis=user, nsis=machine, msi)"
             )),
         }
     }
@@ -46,7 +168,10 @@ impl std::str::FromStr for InstallerFormat {
 
 impl Display for InstallerFormat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.as_str())
+        match self {
+            Self::Nsis(mode) => write!(f, "nsis ({mode})"),
+            Self::Msi => f.write_str("msi"),
+        }
     }
 }
 
@@ -61,7 +186,12 @@ pub struct WindowsConfig {
     #[serde(default = "super::default_enabled")]
     pub enabled: bool,
 
-    /// Installer format to generate.
+    /// Installer format to generate, including the NSIS install mode.
+    ///
+    /// `{ nsis = "user" }` (the default) installs below `%LOCALAPPDATA%` without
+    /// elevation; `{ nsis = "machine" }` asks for administrator rights and
+    /// installs below `%ProgramFiles%` for every user; `"msi"` produces a
+    /// per-machine MSI.
     #[serde(default)]
     pub installer_format: InstallerFormat,
 
@@ -202,7 +332,7 @@ impl Default for WindowsConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            installer_format: InstallerFormat::Nsis,
+            installer_format: InstallerFormat::default(),
             signing_tool_path: None,
             certificate_path: None,
             certificate_password: None,
@@ -227,6 +357,99 @@ mod tests {
             config.timestamp_url(),
             Some("http://timestamp.digicert.com")
         );
+    }
+
+    /// The default stays per-user, `{ nsis = "machine" }` selects the elevated
+    /// scope, and both shapes round-trip through TOML unchanged.
+    #[test]
+    fn installer_format_carries_the_nsis_install_mode() {
+        let default = WindowsConfig::default();
+        assert_eq!(
+            default.installer_format(),
+            &InstallerFormat::Nsis(NsisInstallMode::User)
+        );
+        assert_eq!(default.installer_format().to_string(), "nsis (user)");
+        assert_eq!(
+            default.installer_format().nsis_install_mode(),
+            Some(NsisInstallMode::User)
+        );
+
+        let configured: WindowsConfig =
+            toml::from_str("installer_format = { nsis = \"machine\" }").unwrap();
+        assert_eq!(
+            configured.installer_format(),
+            &InstallerFormat::Nsis(NsisInstallMode::Machine)
+        );
+        assert_eq!(configured.installer_format().to_string(), "nsis (machine)");
+        assert_eq!(
+            configured.installer_format().nsis_install_mode(),
+            Some(NsisInstallMode::Machine)
+        );
+        let serialized = toml::to_string(&configured).unwrap();
+        let reparsed: WindowsConfig = toml::from_str(&serialized).unwrap();
+        assert_eq!(reparsed.installer_format(), configured.installer_format());
+        assert!(serialized.contains("nsis = \"machine\""), "{serialized}");
+
+        let msi: WindowsConfig = toml::from_str("installer_format = \"msi\"").unwrap();
+        assert_eq!(msi.installer_format(), &InstallerFormat::Msi);
+        assert_eq!(msi.installer_format().to_string(), "msi");
+        assert_eq!(InstallerFormat::Msi.nsis_install_mode(), None);
+    }
+
+    #[test]
+    fn an_unknown_installer_format_lists_the_valid_values() {
+        let error = toml::from_str::<WindowsConfig>("installer_format = { nsis = \"admin\" }")
+            .unwrap_err()
+            .to_string();
+
+        assert!(error.contains("admin"), "{error}");
+        assert!(error.contains("user"), "{error}");
+        assert!(error.contains("machine"), "{error}");
+
+        // The bare string form was retired with the structured enum; the error
+        // has to show the shape that replaces it instead of serde's generic
+        // "expected newtype variant" message.
+        let error = toml::from_str::<WindowsConfig>("installer_format = \"nsis\"")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("nsis"), "{error}");
+        assert!(
+            error.contains("{ nsis = \"user\" | \"machine\" }"),
+            "{error}"
+        );
+
+        let error = toml::from_str::<WindowsConfig>(
+            "installer_format = { nsis = \"machine\", msi = true }",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("unsupported key `msi`"), "{error}");
+        assert!(error.contains("nsis"), "{error}");
+    }
+
+    /// The CLI has no TOML table, so `--format` mirrors the config key/value
+    /// as `nsis=user` / `nsis=machine` and keeps `msi` as a bare token.
+    #[test]
+    fn the_cli_format_spelling_requires_an_explicit_nsis_mode() {
+        assert_eq!(
+            "msi".parse::<InstallerFormat>().unwrap(),
+            InstallerFormat::Msi
+        );
+        assert_eq!(
+            "nsis=user".parse::<InstallerFormat>().unwrap(),
+            InstallerFormat::Nsis(NsisInstallMode::User)
+        );
+        assert_eq!(
+            "nsis=machine".parse::<InstallerFormat>().unwrap(),
+            InstallerFormat::Nsis(NsisInstallMode::Machine)
+        );
+
+        let bare = "nsis".parse::<InstallerFormat>().unwrap_err();
+        assert!(bare.contains("nsis=user"), "{bare}");
+        assert!(bare.contains("nsis=machine"), "{bare}");
+        let unknown = "bogus".parse::<InstallerFormat>().unwrap_err();
+        assert!(unknown.contains("bogus"), "{unknown}");
+        assert!(unknown.contains("nsis=machine"), "{unknown}");
     }
 
     #[test]

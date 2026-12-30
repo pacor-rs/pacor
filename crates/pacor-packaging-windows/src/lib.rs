@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, anyhow, bail};
 
 use pacor_core::{
-    config::{InstallerFormat, PacorConfig, WindowsConfig},
+    config::{InstallerFormat, NsisInstallMode, PacorConfig, WindowsConfig},
     core::{
         arch::Arch,
         source::{
@@ -153,6 +153,7 @@ impl<'a> WindowsBuilder<'a> {
         payload: &WindowsApp,
         root: &Path,
         executable_name: &str,
+        install_mode: NsisInstallMode,
         command_output_mode: &CommandOutputMode,
     ) -> Result<BuildArtifact> {
         let nsis_install_dir = self
@@ -170,7 +171,8 @@ impl<'a> WindowsBuilder<'a> {
             executable_name,
             &icon_path,
             &copyright,
-        );
+        )
+        .with_install_mode(install_mode);
         builder.build(
             app.info.name(),
             app.info.version(),
@@ -272,11 +274,12 @@ impl<'a> WindowsBuilder<'a> {
         command_output_mode: &CommandOutputMode,
     ) -> Result<Vec<BuildArtifact>> {
         match self.windows_config.installer_format() {
-            InstallerFormat::Nsis => Ok(vec![self.build_nsis_installer(
+            InstallerFormat::Nsis(install_mode) => Ok(vec![self.build_nsis_installer(
                 app,
                 payload,
                 root,
                 executable_name,
+                *install_mode,
                 command_output_mode,
             )?]),
             InstallerFormat::Msi => {

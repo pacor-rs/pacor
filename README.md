@@ -17,7 +17,7 @@ your build output into an installer for the target you choose:
 | Target    | Output                                                  | Status        |
 | --------- | ------------------------------------------------------- | ------------- |
 | macOS     | `.dmg` (optional codesign + notarization) + updater `.tar.gz` | implemented   |
-| Windows   | NSIS installer or per-machine MSI, plus a portable `.zip` | implemented   |
+| Windows   | NSIS installer (per-user or per-machine) or MSI, plus a portable `.zip` | implemented   |
 | Linux     | AppImage and/or `.deb`                                  | implemented   |
 | Android   | per-ABI `.apk` and/or `.aab` (optional signing)          | implemented   |
 | —         | RPM                                                     | not yet       |
@@ -152,7 +152,9 @@ output_dir = "dist"
 formats = ["appimage", "deb"]
 
 [platforms.windows]
-installer_format = "nsis"
+# `{ nsis = "user" }` (default) needs no admin rights; `{ nsis = "machine" }`
+# asks for them and installs for all users; `"msi"` builds a per-machine MSI.
+installer_format = { nsis = "user" }
 build_portable = true
 # certificate_path = "cert.pfx"        # + PACOR_WINDOWS_CERT_PASSWORD to sign
 # timestamp_url = "http://timestamp.digicert.com"
@@ -211,11 +213,13 @@ dist/MyApp-1.0.0+1-x64-setup.exe
 dist/MyApp-1.0.0+1-x64-portable.zip
 ```
 
-The installer is per-user (`%LOCALAPPDATA%`) and needs no administrator rights;
-it offers desktop and Start Menu shortcuts, refuses to install or uninstall while
-the application is running, and is localized from `[app.i18n]`. The portable
-archive contains everything below a single `<name>-<version>-<arch>/` directory,
-so extracting it cannot scatter the application.
+The NSIS installer defaults to a per-user install (`%LOCALAPPDATA%`) and needs no
+administrator rights; `installer_format = { nsis = "machine" }` asks for them and
+installs below `%ProgramFiles%` for all users, with the uninstall entry in `HKLM`
+and all-users shortcuts. Both modes offer desktop and Start Menu shortcuts, refuse
+to install or uninstall while the application is running, and are localized from
+`[app.i18n]`. The portable archive contains everything below a single
+`<name>-<version>-<arch>/` directory, so extracting it cannot scatter the application.
 
 Code signing is driven by `platforms.windows` and signs the application
 executable *before* the installer is compiled, because NSIS embeds the file
@@ -227,10 +231,13 @@ then `PATH`, then the installed Windows SDKs.
 `makensis` from `PATH` is used when its plugin directory is writable; otherwise
 pacor downloads a pinned NSIS build into
 `%APPDATA%\pacor\windows\nsis\<template tag>` alongside the templates it renders.
-`installer_format` picks between them: `nsis` installs per user (below
-`%LOCALAPPDATA%`, no administrator rights), `msi` installs per machine (below
-`%ProgramFiles%`, needs them) and produces one package per configured locale,
+`installer_format` selects the installer and, for NSIS, its scope:
+`{ nsis = "user" }` installs per user (below `%LOCALAPPDATA%`, no administrator
+rights), `{ nsis = "machine" }` installs per machine (below `%ProgramFiles%`,
+needs them), and `msi` produces one per-machine package per configured locale,
 because `light` cannot merge localizations that define the same identifiers.
+`--format nsis=user`, `--format nsis=machine` and `--format msi` override the
+configured value on the command line.
 [`docs/MSI.md`](docs/MSI.md) records the toolchain, the template contract and the
 constraints the implementation is built around.
 
@@ -314,7 +321,7 @@ written against, and every backend derives its download URLs from it.
 
 That keeps the templates and the code that renders them in lockstep — a template
 change cannot reach a pacor build that does not understand it. It also means the
-tag is part of each cache path (`<tools>/deb/1.2`, `<tools>/icons/1.2`, …), so
+tag is part of each cache path (`<tools>/deb/1.3.1`, `<tools>/icons/1.3.1`, …), so
 bumping the tag is all it takes to invalidate stale copies; tag contents are
 immutable, so nothing else is required.
 

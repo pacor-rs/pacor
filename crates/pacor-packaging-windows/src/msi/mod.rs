@@ -2,9 +2,11 @@
 //!
 //! The MSI backend produces **per-machine** packages: the payload installs below
 //! `%ProgramFiles%`, the registry entries live in `HKLM`, and installing needs
-//! administrator rights. That is the opposite of the NSIS installer, which is
-//! per-user and needs no elevation; a project should pick one of the two rather
-//! than ship both (`docs/MSI.md` explains the trade-off).
+//! administrator rights. The NSIS installer defaults to a per-user install
+//! without elevation and can also build per machine (`{ nsis = "machine" }`); a
+//! project should still pick one format rather than ship both (`docs/MSI.md`
+//! explains the trade-off and why a machine NSIS install must not be combined
+//! with the MSI).
 //!
 //! One locale, one MSI: `light` rejects several localization files that define
 //! the same identifiers (`LGHT0100`), so a multi-language project gets one

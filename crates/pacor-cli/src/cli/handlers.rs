@@ -352,6 +352,32 @@ mod tests {
     use std::fs;
     use tempfile::TempDir;
 
+    /// The concise configuration summary has to name the NSIS install mode;
+    /// otherwise the `machine` scope is invisible unless `--full` is passed.
+    #[test]
+    fn the_windows_summary_names_the_nsis_install_mode() {
+        let config: PacorConfig = toml::from_str(
+            r#"
+            [app]
+            default_locale = "en-US"
+            url = "https://example.com"
+            authors = []
+            [app.i18n.en-US]
+            name = "Demo"
+            display_name = "Demo"
+            publisher = "Publisher"
+            [platforms.windows]
+            installer_format = { nsis = "machine" }
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            platform_summary(&config, Platform::Windows).as_deref(),
+            Some("installer = nsis (machine), portable = true")
+        );
+    }
+
     #[test]
     fn only_the_requested_target_is_removed_from_the_output_directory() {
         let temp = TempDir::new().unwrap();

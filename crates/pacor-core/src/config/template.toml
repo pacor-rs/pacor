@@ -119,9 +119,13 @@ enabled = true
 # Installer/shortcut icon: an `.ico` file. Without it Flutter keeps the runner
 # icon and Cargo downloads the default.
 # icon = "assets/app.ico"
-# `nsis` installs per user (no administrator rights needed), `msi` installs per
-# machine below Program Files (and therefore needs them). See docs/MSI.md.
-installer_format = "nsis"      # nsis | msi
+# Installer format. NSIS installs per user (no administrator rights needed) or
+# per machine (asks for administrator rights and installs below Program Files
+# for all users); MSI always installs per machine. See docs/MSI.md.
+#   { nsis = "user" }    per-user install below %LOCALAPPDATA% (default)
+#   { nsis = "machine" } all-users install below %ProgramFiles%, needs admin
+#   "msi"                per-machine MSI, one per locale
+installer_format = { nsis = "user" }
 build_portable = true
 # Portable archives contain a single top-level directory named
 # `<name>-<version>-<arch>`, so extracting one cannot scatter the application.

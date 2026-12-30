@@ -32,18 +32,22 @@ The two coexist and are configured independently, but **one application should p
 
 | | NSIS (existing) | MSI (this design) |
 | --- | --- | --- |
-| Install location | `%LOCALAPPDATA%\<name>` (per-user) | `%ProgramFiles%\<name>` (per-machine) |
-| Privileges | administrator not needed | **administrator required** (UAC elevation) |
-| Registry | `HKCU\Software\<name>` + HKCU uninstall entry | `HKLM\Software\<name>` + HKLM uninstall entry |
-| Silent install | `/S` finishes the install, but the template's `MessageBox` is not suppressed and the process stops on the dialog | `/qn` has no dialog at all; the exit code is the result |
+| Install location | `%LOCALAPPDATA%\<name>` with `{ nsis = "user" }` (default), `%ProgramFiles%\<name>` with `{ nsis = "machine" }` | `%ProgramFiles%\<name>` (per-machine) |
+| Privileges | none for `user`; **administrator required** for `machine` | **administrator required** (UAC elevation) |
+| Registry | `HKCU\Software\<name>` + HKCU uninstall entry for `user`; `HKLM\Software\<name>` + HKLM uninstall entry for `machine` | `HKLM\Software\<name>` + HKLM uninstall entry; shortcut KeyPaths in `HKCU\Software\<name>` |
+| Silent install | `/S` finishes the install, but the template's `MessageBox` is not suppressed and the process stops on dialogs | `/qn` has no dialog at all; the exit code is the result |
 | Deployment | manual / scripts | GPO / Intune / SCCM / `msiexec` |
-| Best for | self-service installation by users, no administrator | centralized enterprise deployment |
+| Best for | self-service installation by users, no administrator (`user`), or a single installer for all users (`machine`) | centralized enterprise deployment |
 
-Because the install and registry locations differ, the two packages can coexist on the same machine
-(neither overwrites the other), but that leaves two "Apps & features" entries and two copies of the
-program. The documentation and `pacor check` should point this out; an optional follow-up is a
-`LaunchCondition` that refuses to install when the NSIS version is already there
-(`HKCU\Software\<name>`).
+A per-user NSIS install and the MSI use different install directories and uninstall roots (`HKCU`
+vs `HKLM`), so they can coexist on the same machine, but that leaves two "Apps & features" entries
+and two copies of the program. They both write `HKCU\Software\<name>`: NSIS stores its
+`InstallDir`/`Version`, while the MSI stores the shortcut KeyPath values required by ICE, and the
+NSIS uninstaller removes that app key. They are therefore not fully independent. NSIS
+`{ nsis = "machine" }` installs into the same `%ProgramFiles%\<name>` and writes the same
+`HKLM\Software\<name>` key as the MSI, so the two must not both be installed. The documentation
+and `pacor check` should point this out; an optional follow-up is a `LaunchCondition` that refuses
+to install when the NSIS version is already there.
 
 ## 3. Toolchain: pin WiX v3.14
 
@@ -135,16 +139,17 @@ set of localizations at a time). Therefore:
 
 ```toml
 [platforms.windows]
-installer_format = "msi"       # nsis | msi
+installer_format = "msi"       # or { nsis = "user" } / { nsis = "machine" }
 # msi_upgrade_code = "..."     # optional; derived automatically by default
 # msi_codepage = 65001         # optional; defaults to the locale's own code page
 ```
 
 ### 5.1 No `install_scope`
 
-Because this is per-machine only, **no `install_scope` configuration key is introduced**: the MSI is
-always per-machine and NSIS is always per-user. That avoids a switch that would only apply to one
-format.
+Because the MSI is per-machine only, **no format-agnostic `install_scope` key is introduced**: the
+MSI is always per-machine, while NSIS carries its scope inside its format as
+`installer_format = { nsis = "user" }` (default) or `{ nsis = "machine" }`. A per-user MSI remains
+out of scope.
 
 ### 5.2 Version number
 

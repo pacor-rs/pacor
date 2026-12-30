@@ -280,6 +280,32 @@ mod tests {
         );
     }
 
+    /// The install scope belongs to the format, so `--format` can select the
+    /// elevated NSIS package and a bare `nsis` is rejected instead of silently
+    /// choosing the user scope.
+    #[test]
+    fn windows_selects_the_nsis_install_mode_through_the_format() {
+        let mut override_config = config();
+        apply_format_overrides(
+            &mut override_config,
+            Platform::Windows,
+            &formats(&["nsis=machine"]),
+        )
+        .unwrap();
+        assert_eq!(
+            override_config.platforms.windows.unwrap().installer_format,
+            InstallerFormat::Nsis(pacor_core::config::NsisInstallMode::Machine)
+        );
+
+        let mut old_config = config();
+        let error = apply_format_overrides(&mut old_config, Platform::Windows, &formats(&["nsis"]))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("nsis"), "{error}");
+        assert!(error.contains("nsis=user"), "{error}");
+        assert!(error.contains("nsis=machine"), "{error}");
+    }
+
     #[test]
     fn windows_rejects_several_formats_instead_of_silently_ignoring_them() {
         let mut config = config();

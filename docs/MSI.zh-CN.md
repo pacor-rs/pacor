@@ -31,16 +31,20 @@ GPO / Intune / SCCM 部署，并让安装过程可完全脚本化：
 
 | | NSIS（现有） | MSI（本方案） |
 | --- | --- | --- |
-| 安装位置 | `%LOCALAPPDATA%\<name>`（per-user） | `%ProgramFiles%\<name>`（per-machine） |
-| 权限 | 无需管理员 | **需要管理员**（UAC 提权） |
-| 注册表 | `HKCU\Software\<name>` + HKCU 卸载项 | `HKLM\Software\<name>` + HKLM 卸载项 |
+| 安装位置 | `{ nsis = "user" }`（默认）为 `%LOCALAPPDATA%\<name>`，`{ nsis = "machine" }` 为 `%ProgramFiles%\<name>` | `%ProgramFiles%\<name>`（per-machine） |
+| 权限 | `user` 无需管理员；`machine` **需要管理员** | **需要管理员**（UAC 提权） |
+| 注册表 | `user` 为 `HKCU\Software\<name>` + HKCU 卸载项；`machine` 为 `HKLM\Software\<name>` + HKLM 卸载项 | `HKLM\Software\<name>` + HKLM 卸载项；快捷方式 KeyPath 位于 `HKCU\Software\<name>` |
 | 静默安装 | `/S` 能装完，但模板的 `MessageBox` 不被抑制，进程停在对话框上 | `/qn` 完全无对话框，退出码即结果 |
 | 部署 | 手动/脚本 | GPO / Intune / SCCM / `msiexec` |
-| 适合 | 普通用户自助安装、无需管理员 | 企业统一部署 |
+| 适合 | 普通用户自助安装（`user`），或一份面向所有用户的安装包（`machine`） | 企业统一部署 |
 
-因为安装位置和注册表位置不同，两种安装包可以在同一台机器上并存（互不覆盖），但会出现
-两条「应用和功能」记录与两份程序。文档与 `pacor check` 都应提示这一点；可选的后续增强是
-在 MSI 里加一个 `LaunchCondition`，检测到 NSIS 版已安装（`HKCU\Software\<name>`）时拒绝安装。
+NSIS `user` 与 MSI 的安装目录、卸载项根（`HKCU` 与 `HKLM`）不同，可以在同一台机器上并存，
+但会出现两条「应用和功能」记录与两份程序。两者都会写入 `HKCU\Software\<name>`：NSIS 保存
+`InstallDir`/`Version`，MSI 按 ICE 要求保存快捷方式的 KeyPath 值，而且 NSIS 卸载会删除该应用键；
+因此两者并非完全独立。NSIS `{ nsis = "machine" }` 与 MSI 还会安装到同一个
+`%ProgramFiles%\<name>` 并写入同一个 `HKLM\Software\<name>`，因此不能同时安装。文档与
+`pacor check` 都应提示这一点；可选的后续增强是在 MSI 里加一个 `LaunchCondition`，检测到
+NSIS 版已安装时拒绝安装。
 
 ## 3. 工具链：固定 WiX v3.14
 
@@ -125,15 +129,16 @@ WixUI 自己的界面文案（Welcome、Next 等）由扩展按 `-cultures:` 提
 
 ```toml
 [platforms.windows]
-installer_format = "msi"       # nsis | msi
+installer_format = "msi"       # 或 { nsis = "user" } / { nsis = "machine" }
 # msi_upgrade_code = "..."     # 可选；缺省自动推导
 # msi_codepage = 65001         # 可选；缺省用 locale 自己的代码页
 ```
 
 ### 5.1 不加 `install_scope`
 
-因为只做 per-machine，**不引入 `install_scope` 配置项**：MSI 恒为 per-machine，NSIS 恒为
-per-user。避免了一个只能对一种格式生效的开关。
+因为 MSI 只做 per-machine，**不引入与格式无关的 `install_scope` 配置项**：MSI 恒为
+per-machine，NSIS 则把安装范围放进格式本身：`installer_format = { nsis = "user" }`（默认）
+或 `{ nsis = "machine" }`。per-user MSI 仍然不做。
 
 ### 5.2 版本号
 
